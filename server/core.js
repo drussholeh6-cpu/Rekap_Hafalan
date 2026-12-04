@@ -1,12 +1,12 @@
 // Logika API murni (dipakai server Express dan preview browser)
 const iso = (n, h = 7) => { const d = new Date(); d.setDate(d.getDate() - n); d.setHours(h, 15, 0, 0); return d.toISOString(); };
 export const U = [
-  { id: 'u1', n: 'Ust. Ahmad', e: 'ahmad@pondok.id', on: true, t: '2026-08-19' },
-  { id: 'u2', n: 'Ustzh. Fatimah', e: 'fatimah@pondok.id', on: true, t: '2026-08-04' },
-  { id: 'u3', n: 'Ust. Umar', e: 'umar@pondok.id', on: true, t: '2026-07-30' },
-  { id: 'u4', n: 'Ustzh. Zainab', e: 'zainab@pondok.id', on: false, t: '2026-07-12' },
+  { id: 'u1', n: 'Ahmad', e: 'ahmad@pondok.id', on: true, t: '2026-08-19' },
+  { id: 'u2', n: 'Fatimah', e: 'fatimah@pondok.id', on: true, t: '2026-08-04' },
+  { id: 'u3', n: 'Umar', e: 'umar@pondok.id', on: true, t: '2026-07-30' },
+  { id: 'u4', n: 'Zainab', e: 'zainab@pondok.id', on: false, t: '2026-07-12' },
 ];
-export let S = [['Abdullah','7A','u1'],['Hasan','7A','u1'],['Yusuf','7B','u1'],['Ibrahim','8A','u1'],['Aisyah','7A','u2'],['Khadijah','8B','u2'],['Maryam','8B','u2'],['Bilal','8A','u3']].map((a, i) => ({ id: i + 1, n: a[0], k: a[1], u: a[2] }));
+export let S = [['Abdullah','7A','u1'],['Hasan','7A','u1'],['Yusuf','7B','u1'],['Ibrahim','8A','u1'],['Aisyah','7A','u2'],['Khadijah','8B','u2'],['Maryam','8B','u2'],['Bilal','8A','u3']].map((a, i) => ({ id: i + 1, n: a[0], group: a[1], gender: null, u: a[2] }));
 export function ensureUser(user) {
   const existing = U.find((item) => item.id === user.id);
   if (existing) {
@@ -59,7 +59,15 @@ export function handle(m, p, b = {}, c = { role: 'ustadz', uid: 'u1' }) {
     log(`Pengguna ${U[i].n} dihapus`); S.forEach((s) => { if (s.u === id) s.u = null; }); U.splice(i, 1); return R({ ok: 1 });
   }
   if (k === 'POST /santri/import') {
-    const add = (b.rows || []).map((x, i) => { const u = U.find((u) => u.e === String(x.ustadz).toLowerCase() || u.n.toLowerCase() === String(x.ustadz).toLowerCase()); return u && x.n ? { id: Date.now() + i, n: x.n, k: x.k || '', u: u.id } : null; }).filter(Boolean);
+    const add = (b.rows || []).map((x, i) => {
+      const teacher = String(x.mustami ?? x.ustadz ?? '').trim().toLowerCase();
+      const u = U.find((user) => user.e === teacher || user.n.toLowerCase() === teacher);
+      const inputGender = String(x.gender || '').trim().toLowerCase();
+      const gender = inputGender === 'laki-laki' ? 'Laki-laki' : inputGender === 'perempuan' ? 'Perempuan' : null;
+      return u && x.n && gender
+        ? { id: Date.now() + i, n: x.n, group: x.group ?? x.k ?? '', gender, u: u.id }
+        : null;
+    }).filter(Boolean);
     S.push(...add); log(`Import ${add.length} santri`); return R({ inserted: add.length });
   }
   if (m === 'PATCH' && p.startsWith('/santri/')) { const s = S.find((s) => s.id === +id); if (s) s.u = b.u || null; return R(s || {}); }

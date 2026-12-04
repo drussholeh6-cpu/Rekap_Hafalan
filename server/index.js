@@ -106,15 +106,15 @@ app.get('/api/users', async (req, res) => {
     });
     return res.json(users);
   } catch (error) {
-    console.error('Gagal mengambil daftar akun ustadz:', error);
-    return res.status(502).json({ error: 'Gagal mengambil daftar akun ustadz dari Supabase.' });
+    console.error("Gagal mengambil daftar akun Mustami'/ah:", error);
+    return res.status(502).json({ error: "Gagal mengambil daftar akun Mustami'/ah dari Supabase." });
   }
 });
 
 app.post('/api/users', async (req, res) => {
   if (!['admin', 'developer'].includes(req.auth.role)) return res.status(403).json({ error: 'Khusus admin.' });
   const nama = typeof req.body?.n === 'string' ? req.body.n.trim() : '';
-  if (nama.length < 2 || nama.length > 80) return res.status(400).json({ error: 'Nama ustadz harus 2–80 karakter.' });
+  if (nama.length < 2 || nama.length > 80) return res.status(400).json({ error: "Nama Mustami'/ah harus 2–80 karakter." });
 
   const existing = U.find((user) => user.n.trim().toLowerCase() === nama.toLowerCase());
   const appUserId = existing?.id || `u-${randomUUID()}`;
@@ -141,7 +141,7 @@ app.post('/api/users', async (req, res) => {
   } catch (error) {
     if (!existing) handle('DELETE', `/users/${appUserId}`, {}, req.auth);
     const status = isSupabaseAuthError(error) ? error.status : 502;
-    return res.status(status).json({ error: error.message || 'Gagal membuat akun ustadz.' });
+    return res.status(status).json({ error: error.message || "Gagal membuat akun Mustami'/ah." });
   }
 });
 
@@ -153,7 +153,7 @@ app.patch('/api/users/:id', async (req, res) => {
     const result = handle('PATCH', `/users/${req.params.id}`, { on: req.body.on }, req.auth);
     return res.status(result.status).json(result.body);
   } catch (error) {
-    console.error('Gagal mengubah akses akun ustadz:', error);
+    console.error("Gagal mengubah akses akun Mustami'/ah:", error);
     return res.status(502).json({ error: 'Gagal mengubah akses akun di Supabase.' });
   }
 });
@@ -165,8 +165,8 @@ app.delete('/api/users/:id', async (req, res) => {
     const result = handle('DELETE', `/users/${req.params.id}`, {}, req.auth);
     return res.status(result.status).json(result.body);
   } catch (error) {
-    console.error('Gagal menghapus akun ustadz:', error);
-    return res.status(502).json({ error: 'Gagal menghapus akun ustadz dari Supabase.' });
+    console.error("Gagal menghapus akun Mustami'/ah:", error);
+    return res.status(502).json({ error: "Gagal menghapus akun Mustami'/ah dari Supabase." });
   }
 });
 
@@ -197,7 +197,7 @@ app.post('/api/chat', async (req, res) => {
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
       body: JSON.stringify({
         systemInstruction: {
-          parts: [{ text: 'Kamu adalah asisten berbahasa Indonesia untuk aplikasi HafalanKu, aplikasi pencatatan hafalan Al-Qur’an. Bantu pengguna memahami cara memakai fitur setoran, ujian hafalan, pengelolaan santri, pengguna, dan import CSV. Jawab dengan sopan, jelas, dan ringkas. Jangan mengaku dapat melihat atau mengubah data aplikasi. Untuk pertanyaan di luar penggunaan aplikasi, bantu seperlunya dan jangan mengarang fakta agama; sarankan bertanya kepada ustadz/ahli yang tepercaya bila membutuhkan fatwa.' }],
+          parts: [{ text: "Kamu adalah asisten berbahasa Indonesia untuk aplikasi HafalanKu, aplikasi pencatatan hafalan Al-Qur’an. Bantu pengguna memahami cara memakai fitur setoran, ujian hafalan, pengelolaan santri, pengguna, dan import spreadsheet. Jawab dengan sopan, jelas, dan ringkas. Jangan mengaku dapat melihat atau mengubah data aplikasi. Untuk pertanyaan di luar penggunaan aplikasi, bantu seperlunya dan jangan mengarang fakta agama; sarankan bertanya kepada Mustami'/ah atau ahli yang tepercaya bila membutuhkan fatwa." }],
         },
         contents,
         generationConfig: { temperature: 0.6, maxOutputTokens: 700 },
@@ -227,7 +227,7 @@ app.post('/api/chat', async (req, res) => {
 app.get('/api/setoran', async (req, res, next) => {
   if (!hasSetoranPersistenceSettings()) return next();
   if (!isSetoranPersistenceReady()) {
-    return res.status(503).json({ error: 'Lengkapi SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, APPS_SCRIPT_URL, dan APPS_SCRIPT_TOKEN di file .env.' });
+    return res.status(503).json({ error: 'Lengkapi SUPABASE_URL dan SUPABASE_SERVICE_ROLE_KEY di konfigurasi server.' });
   }
   try {
     const rows = await listPersistedSetoran();
@@ -240,14 +240,14 @@ app.get('/api/setoran', async (req, res, next) => {
     return res.json(rows);
   } catch (error) {
     console.error('Gagal mengambil rekap setoran:', error);
-    return res.status(502).json({ error: 'Gagal mengambil rekap dari Supabase atau menyinkronkan Google Sheets.' });
+    return res.status(502).json({ error: 'Gagal mengambil rekap dari Supabase.' });
   }
 });
 
 app.post('/api/setoran', async (req, res, next) => {
   if (!hasSetoranPersistenceSettings()) return next();
   if (!isSetoranPersistenceReady()) {
-    return res.status(503).json({ error: 'Lengkapi SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, APPS_SCRIPT_URL, dan APPS_SCRIPT_TOKEN di file .env.' });
+    return res.status(503).json({ error: 'Lengkapi SUPABASE_URL dan SUPABASE_SERVICE_ROLE_KEY di konfigurasi server.' });
   }
 
   const santriResult = handle('GET', '/santri', {}, req.auth);

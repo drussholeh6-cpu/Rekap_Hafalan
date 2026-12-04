@@ -3,9 +3,9 @@
     npm run dev                   # web :5173, API :4000
     npm run build                 # build frontend
 
-Peran: Super Admin (developer), Admin, dan Penyimak (Ustadz/ah). Setiap peran masuk dengan akun masing-masing.
-Admin membuat akun ustadz/ah dan mengatur aksesnya di menu "Pengguna & Akses".
-Data contoh santri, pengguna, dan ujian masih dikelola di memori oleh `server/core.js`. Rekap setoran memakai Supabase dan salinan Google Sheets setelah seluruh variabel integrasi di `.env` diisi.
+Peran: Super Admin (developer), Admin, dan Mustami'/ah. Setiap peran masuk dengan akun masing-masing.
+Admin membuat akun Mustami'/ah dan mengatur aksesnya di menu "Pengguna & Akses". Data santri dapat diimpor dari CSV atau Excel (.xlsx) menggunakan template di menu "Santri & Import".
+Data contoh santri, pengguna, dan ujian masih dikelola di memori oleh `server/core.js`. Rekap setoran disimpan di Supabase; Apps Script mengambil setoran baru secara berkala dan menyusunnya di Google Sheets.
 
 ## Mengaktifkan chat Gemini
 1. Salin `.env.example` menjadi `.env` di folder utama proyek.
@@ -27,14 +27,18 @@ Chat memakai Gemini API melalui backend Express dan tidak disimpan.
    ```
 
    Untuk akun Admin, jalankan query yang sama dengan nama admin dan ganti `'developer'` menjadi `'admin'`. Hanya akun yang diberi profil ini yang dapat masuk.
-3. Buat Google Spreadsheet kosong. Buat proyek Apps Script, tempel `apps-script/Code.gs`, lalu buka **Project Settings > Script Properties** dan isi `SPREADSHEET_ID` dengan ID spreadsheet serta `API_TOKEN` dengan token acak rahasia.
-4. Deploy Apps Script sebagai **Web app**, pilih **Execute as: Me** dan **Who has access: Anyone**. Permintaan tulis tetap diperiksa memakai token rahasia. Salin URL deployment ke `APPS_SCRIPT_URL`.
-5. Di `.env`, isi `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `APPS_SCRIPT_URL`, dan `APPS_SCRIPT_TOKEN` (nilainya harus sama dengan Script Property `API_TOKEN`). Simpan service-role key hanya di server.
-6. Jalankan `npm run dev`. Supabase menjadi penyimpanan utama; Google Sheets menerima salinan rekap setoran. Jika sinkronisasi Sheets gagal, data tetap tersimpan dan rekap tetap dapat dibuka; server mencoba sinkron lagi saat rekap dimuat.
+3. Buat Google Spreadsheet kosong dan proyek Apps Script, lalu tempel `apps-script/Code.gs`. Di **Project Settings > Script Properties**, isi:
+   - `SPREADSHEET_ID`: ID spreadsheet.
+   - `SUPABASE_URL`: URL project Supabase.
+   - `SUPABASE_SERVICE_ROLE_KEY`: service-role key Supabase. Simpan hanya di Script Properties, dan batasi akses editor Apps Script kepada orang tepercaya.
+4. Dari editor Apps Script, pilih fungsi `installFiveMinuteSyncTrigger` lalu klik **Run** dan berikan izin yang diminta. Fungsi ini mulai sinkronisasi dari waktu pemasangan dan membuat trigger tiap 5 menit. Tidak perlu deploy sebagai Web App.
+5. Backend aplikasi hanya menulis setoran ke Supabase. Apps Script menarik setoran baru dari Supabase, membuat tab terpisah berdasarkan **Kelompok**, menambahkannya ke sheet tersebut, lalu menandai `apps_script_synced_at`. Sheet `Ringkasan` merangkum jumlah dan waktu setoran terbaru tiap kelompok. Sinkronisasi idempoten; setoran lama sebelum trigger dipasang tidak ikut diimpor. Pastikan migrasi terbaru `supabase/schema.sql` sudah dijalankan agar kolom `kelompok` tersedia.
+6. Untuk server lokal/Vercel, backend memerlukan `SUPABASE_URL`, `SUPABASE_ANON_KEY`, dan `SUPABASE_SERVICE_ROLE_KEY`. `APPS_SCRIPT_URL` dan `APPS_SCRIPT_TOKEN` tidak lagi dipakai.
 
 ## Login
 - Developer dan Admin masuk memakai email/password Supabase. Developer membuat akun Admin di Supabase dan mendaftarkan profil role `admin` dengan query di atas.
-- Admin membuat akun ustadz di **Pengguna & Akses**: username ustadz adalah nama yang dimasukkan, dan Admin menentukan password awal (minimal 8 karakter).
+- Admin membuat akun Mustami'/ah di **Pengguna & Akses**: username adalah nama yang dimasukkan, dan Admin menentukan password awal (minimal 8 karakter).
+- Template import berisi kolom **Nama Santri**, **Kelompok**, **Jenis Kelamin** (Laki-laki/Perempuan), dan **Nama Mustami'/ah**. Jalankan ulang `supabase/schema.sql` untuk mengganti kolom `kelas` lama menjadi `kelompok`; data kelompok lama tetap dipertahankan, sedangkan jenis kelamin yang belum tercatat tetap kosong.
 - Backend memeriksa token Supabase dan role profil di setiap endpoint. Chat tidak disimpan.
 
 File `.env` diabaikan Git; `.env.example` hanya berisi placeholder.

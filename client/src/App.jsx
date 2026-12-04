@@ -3,12 +3,12 @@ import { BookOpen, LayoutDashboard, PenLine, GraduationCap, Users, UserCheck, La
 import Chart, { Bars } from './Chart.jsx';
 import { SetoranPage, UjianPage, DataPage, UsersPage, LogPage, Chat, LoginPage, Table, stars } from './Pages.jsx';
 
-const ROLE_LABEL = { developer: 'Super Admin', admin: 'Admin', ustadz: 'Penyimak' };
+const ROLE_LABEL = { developer: 'Super Admin', admin: 'Admin', ustadz: "Mustami'/ah" };
 const TITLE = { dash: 'Dashboard', setoran: 'Input Setoran', ujian: 'Ujian Hafalan', users: 'Pengguna & Akses', data: 'Santri & Import', log: 'Log Sistem' };
 const INFO = {
-  new: ['Apa yang baru', ['Waktu setoran dicatat otomatis oleh sistem dan tidak bisa diubah', 'Laporan statistik: jumlah santri yang setor per hari dan rata-rata halaman per setoran', 'Admin dapat mengatur akses ustadz/ah di Pengguna & Akses', 'Tanya AI tersedia di pojok kanan bawah']],
+  new: ['Apa yang baru', ['Waktu setoran dicatat otomatis oleh sistem dan tidak bisa diubah', 'Laporan statistik: jumlah santri yang setor per hari dan rata-rata halaman per setoran', "Admin dapat mengatur akses Mustami'/ah di Pengguna & Akses", 'Tanya AI tersedia di pojok kanan bawah']],
   guideU: ['Panduan aplikasi', ['Buka Input Setoran, lalu pilih santri bimbingan Anda', 'Isi jenis setoran, juz, halaman, dan nilai bintang', 'Simpan. Waktu tercatat otomatis', 'Catat tasmi\u2019 dan ujian di menu Ujian Hafalan']],
-  guideA: ['Panduan aplikasi', ['Tambah ustadz/ah dan atur akses di Pengguna & Akses', 'Bagi santri ke ustadz/ah di Santri & Import, atau impor dari CSV', 'Pantau laporan harian di Dashboard']],
+  guideA: ['Panduan aplikasi', ["Tambah Mustami'/ah dan atur akses di Pengguna & Akses", "Bagi santri ke Mustami'/ah di Santri & Import, atau impor dari CSV/Excel", 'Pantau laporan harian di Dashboard']],
 };
 const groups = (role) => [
   ['Utama', [['dash', LayoutDashboard]]], ['Hafalan', [['setoran', PenLine], ['ujian', GraduationCap]]],
@@ -133,8 +133,8 @@ export default function App() {
   const go = (k) => { setPage(k); setSide(false); };
   const pickRange = (v) => { setRange(v); setActive(v - 1); };
   const stats = [[Users, 'Santri', santri.length, role === 'ustadz' ? 'bimbingan' : 'terdaftar'],
-    ...(role !== 'ustadz' ? [[UserCheck, 'Ustadz/ah', users.length, `${users.filter((u) => u.on).length} akses aktif`]] : []),
-    [Layers, 'Kelompok', new Set(santri.map((s) => s.k)).size, 'berdasarkan kelas'], [PenLine, 'Setor hari ini', done.size, `dari ${santri.length} santri`], [GraduationCap, 'Ujian bulan ini', ujianBulan, 'tercatat']];
+    ...(role !== 'ustadz' ? [[UserCheck, "Mustami'/ah", users.length, `${users.filter((u) => u.on).length} akses aktif`]] : []),
+    [Layers, 'Kelompok', new Set(santri.map((s) => s.group || s.k)).size, 'berdasarkan kelompok'], [PenLine, 'Setor hari ini', done.size, `dari ${santri.length} santri`], [GraduationCap, 'Ujian bulan ini', ujianBulan, 'tercatat']];
   const tabs = <div className="rtabs">{[7, 30].map((v) => <button key={v} className={range === v ? 'on' : ''} onClick={() => pickRange(v)}>{v} hari</button>)}</div>;
   const sub = (txt) => (all.length ? `Rata-rata ${txt} dalam ${n} hari terakhir` : 'Belum ada setoran di rentang ini');
   const guide = INFO[role === 'ustadz' ? 'guideU' : 'guideA'];
@@ -165,7 +165,7 @@ export default function App() {
               <div className="bans">
                 <div className="card ban"><span className="bi"><PenLine size={18} /></span><div><b>{belum > 0 ? `${belum} santri belum setor hari ini` : 'Semua santri sudah setor hari ini'}</b><small>{belum > 0 ? 'Catat setoran sebelum hari berakhir' : 'Tidak ada yang tertinggal'}</small></div><button className="gb sm" onClick={() => { setPre(''); go('setoran'); }}>Isi setoran</button></div>
                 {role !== 'ustadz'
-                  ? <div className="card ban"><span className="bi"><Users size={18} /></span><div><b>{users.filter((u) => !u.on).length} akun ustadz/ah nonaktif</b><small>Atur siapa saja yang boleh masuk</small></div><button className="gb sm" onClick={() => go('users')}>Atur akses</button></div>
+                  ? <div className="card ban"><span className="bi"><Users size={18} /></span><div><b>{users.filter((u) => !u.on).length} akun Mustami'/ah nonaktif</b><small>Atur siapa saja yang boleh masuk</small></div><button className="gb sm" onClick={() => go('users')}>Atur akses</button></div>
                   : <div className="card ban"><span className="bi"><GraduationCap size={18} /></span><div><b>Catat hasil ujian</b><small>Tasmi’, kenaikan juz, dan ujian akhir</small></div><button className="gb sm" onClick={() => go('ujian')}>Catat ujian</button></div>}
               </div>
               <div className="stats5">{stats.map(([I, l, v, s]) => <div className="card stat" key={l}><span className="sl"><I size={15} /> {l}</span><b>{v}</b><small>{s}</small></div>)}</div>
@@ -184,14 +184,14 @@ export default function App() {
                   <section className="card pad"><h2>Fokus hari ini</h2><p className="mu">Ketuk nama untuk langsung mengisi setoran.</p>
                     <div className="plist">{todo.map((s) => { const last = setoran.find((z) => z.s === s.id); return <button key={s.id} className="prow" onClick={() => { setPre(s.n); go('setoran'); }}>
                       <span className={`cb ${done.has(s.id) ? 'on' : ''}`}>{done.has(s.id) && <Check size={14} />}</span>
-                      <span><b>{s.n}</b><small>{done.has(s.id) ? 'Sudah setor hari ini' : `Kelas ${s.k} · ${last ? 'Juz ' + last.juz : 'belum ada setoran'}`}</small></span></button>; })}</div></section>
+                      <span><b>{s.n}</b><small>{done.has(s.id) ? 'Sudah setor hari ini' : `Kelompok ${s.group || s.k} · ${last ? 'Juz ' + last.juz : 'belum ada setoran'}`}</small></span></button>; })}</div></section>
                 </div>
               </div>
             </>}
             {page === 'setoran' && <SetoranPage key={pre} pre={pre} santri={santri} rows={setoran} onAdd={add('setoran', setSetoran, setoran)} />}
             {page === 'ujian' && <UjianPage santri={santri} rows={ujian} onAdd={add('ujian', setUjian, ujian)} />}
             {page === 'users' && <UsersPage users={users} call={call} reload={reload} />}
-            {page === 'data' && <DataPage santri={santri} ustadz={users} call={call} reload={reload} />}
+            {page === 'data' && <DataPage santri={santri} mustami={users} call={call} reload={reload} />}
             {page === 'log' && <LogPage call={call} />}
           </>}
         </main>
