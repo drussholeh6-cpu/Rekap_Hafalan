@@ -1,0 +1,40 @@
+# HafalanKu: Rekap Setoran & Ujian Hafalan (React + Node.js)
+    npm run install:all
+    npm run dev                   # web :5173, API :4000
+    npm run build && npm start    # produksi, satu server :4000
+
+Peran: Super Admin (developer), Admin, dan Penyimak (Ustadz/ah). Setiap peran masuk dengan akun masing-masing.
+Admin membuat akun ustadz/ah dan mengatur aksesnya di menu "Pengguna & Akses".
+Data contoh santri, pengguna, dan ujian masih dikelola di memori oleh `server/core.js`. Rekap setoran memakai Supabase dan salinan Google Sheets setelah seluruh variabel integrasi di `.env` diisi.
+
+## Mengaktifkan chat Gemini
+1. Salin `.env.example` menjadi `.env` di folder utama proyek.
+2. Buat API key di Google AI Studio, lalu tempel sebagai nilai `GEMINI_API_KEY` di `.env`.
+3. Jalankan `npm run dev` untuk lokal atau `npm start` untuk produksi. Backend membaca `.env`; jangan tempel API key ke kode frontend.
+
+Chat memakai Gemini API melalui backend Express dan tidak disimpan.
+
+## Menyimpan rekap setoran di Supabase dan Google Sheets
+1. Di Supabase, buka SQL Editor dan jalankan `supabase/schema.sql`.
+2. Matikan pendaftaran publik di pengaturan Supabase Auth. Di **Authentication > Users**, developer membuat akun email/password untuk dirinya dan setiap Admin, lalu pastikan email sudah dikonfirmasi. Setelah masing-masing user dibuat, daftarkan perannya di SQL Editor dengan mengganti email dan nama:
+
+   ```sql
+   insert into public.profiles (id, nama, email, role, aktif)
+   select id, 'Nama Developer', email, 'developer', true
+   from auth.users where email = 'developer@example.com'
+   on conflict (id) do update
+     set nama = excluded.nama, email = excluded.email, role = excluded.role, aktif = true;
+   ```
+
+   Untuk akun Admin, jalankan query yang sama dengan nama admin dan ganti `'developer'` menjadi `'admin'`. Hanya akun yang diberi profil ini yang dapat masuk.
+3. Buat Google Spreadsheet kosong. Buat proyek Apps Script, tempel `apps-script/Code.gs`, lalu buka **Project Settings > Script Properties** dan isi `SPREADSHEET_ID` dengan ID spreadsheet serta `API_TOKEN` dengan token acak rahasia.
+4. Deploy Apps Script sebagai **Web app**, pilih **Execute as: Me** dan **Who has access: Anyone**. Permintaan tulis tetap diperiksa memakai token rahasia. Salin URL deployment ke `APPS_SCRIPT_URL`.
+5. Di `.env`, isi `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `APPS_SCRIPT_URL`, dan `APPS_SCRIPT_TOKEN` (nilainya harus sama dengan Script Property `API_TOKEN`). Simpan service-role key hanya di server.
+6. Jalankan `npm run dev`. Supabase menjadi penyimpanan utama; Google Sheets menerima salinan rekap setoran. Jika sinkronisasi Sheets gagal, data tetap tersimpan dan rekap tetap dapat dibuka; server mencoba sinkron lagi saat rekap dimuat.
+
+## Login
+- Developer dan Admin masuk memakai email/password Supabase. Developer membuat akun Admin di Supabase dan mendaftarkan profil role `admin` dengan query di atas.
+- Admin membuat akun ustadz di **Pengguna & Akses**: username ustadz adalah nama yang dimasukkan, dan Admin menentukan password awal (minimal 8 karakter).
+- Backend memeriksa token Supabase dan role profil di setiap endpoint. Chat tidak disimpan.
+
+File `.env` diabaikan Git; `.env.example` hanya berisi placeholder.
