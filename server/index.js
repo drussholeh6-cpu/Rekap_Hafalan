@@ -197,10 +197,13 @@ app.post('/api/chat', async (req, res) => {
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
       body: JSON.stringify({
         systemInstruction: {
-          parts: [{ text: "Kamu adalah asisten berbahasa Indonesia untuk aplikasi HafalanKu, aplikasi pencatatan hafalan Al-Qur’an. Bantu pengguna memahami cara memakai fitur setoran, ujian hafalan, pengelolaan santri, pengguna, dan import spreadsheet. Jawab dengan sopan, jelas, dan ringkas. Jangan mengaku dapat melihat atau mengubah data aplikasi. Untuk pertanyaan di luar penggunaan aplikasi, bantu seperlunya dan jangan mengarang fakta agama; sarankan bertanya kepada Mustami'/ah atau ahli yang tepercaya bila membutuhkan fatwa." }],
+          parts: [{ text: "Kamu adalah asisten berbahasa Indonesia untuk HafalanKu. Bantu pengguna memakai fitur setoran, ujian, santri, pengguna, dan import spreadsheet. Jawab sopan, ringkas dalam 1–3 kalimat, dan jangan mengaku dapat melihat atau mengubah data aplikasi. Untuk pertanyaan agama di luar penggunaan aplikasi, jangan mengarang fatwa; arahkan pengguna kepada Mustami'/ah atau ahli tepercaya." }],
         },
         contents,
-        generationConfig: { temperature: 0.6, maxOutputTokens: 700 },
+        generationConfig: {
+          maxOutputTokens: 450,
+          thinkingConfig: { thinkingLevel: 'LOW' },
+        },
       }),
     });
   } catch (error) {

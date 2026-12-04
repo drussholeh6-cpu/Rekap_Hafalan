@@ -8,7 +8,7 @@ const TITLE = { dash: 'Dashboard', setoran: 'Input Setoran', ujian: 'Ujian Hafal
 const INFO = {
   new: ['Apa yang baru', ['Waktu setoran dicatat otomatis oleh sistem dan tidak bisa diubah', 'Laporan statistik: jumlah santri yang setor per hari dan rata-rata halaman per setoran', "Admin dapat mengatur akses Mustami'/ah di Pengguna & Akses", 'Tanya AI tersedia di pojok kanan bawah']],
   guideU: ['Panduan aplikasi', ['Buka Input Setoran, lalu pilih santri bimbingan Anda', 'Isi jenis setoran, juz, halaman, dan nilai bintang', 'Simpan. Waktu tercatat otomatis', 'Catat tasmi\u2019 dan ujian di menu Ujian Hafalan']],
-  guideA: ['Panduan aplikasi', ["Tambah Mustami'/ah dan atur akses di Pengguna & Akses", "Bagi santri ke Mustami'/ah di Santri & Import, atau impor dari CSV/Excel", 'Pantau laporan harian di Dashboard']],
+  guideA: ['Panduan aplikasi', ["Tambah atau impor Mustami'/ah di Pengguna & Akses", "Impor santri dari template Excel di Santri & Import, lalu tinjau pratinjau sebelum menyimpan", 'Pantau laporan harian di Dashboard']],
 };
 const groups = (role) => [
   ['Utama', [['dash', LayoutDashboard]]], ['Hafalan', [['setoran', PenLine], ['ujian', GraduationCap]]],

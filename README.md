@@ -4,15 +4,15 @@
     npm run build                 # build frontend
 
 Peran: Super Admin (developer), Admin, dan Mustami'/ah. Setiap peran masuk dengan akun masing-masing.
-Admin membuat akun Mustami'/ah dan mengatur aksesnya di menu "Pengguna & Akses". Data santri dapat diimpor dari CSV atau Excel (.xlsx) menggunakan template di menu "Santri & Import".
+Admin membuat akun Mustami'/ah dan mengatur aksesnya di menu "Pengguna & Akses". Data santri maupun akun Mustami'/ah dapat diimpor memakai template Excel (.xlsx); keduanya menampilkan pratinjau sebelum disimpan.
 Data contoh santri, pengguna, dan ujian masih dikelola di memori oleh `server/core.js`. Rekap setoran disimpan di Supabase; Apps Script mengambil setoran baru secara berkala dan menyusunnya di Google Sheets.
 
 ## Mengaktifkan chat Gemini
-1. Salin `.env.example` menjadi `.env` di folder utama proyek.
-2. Buat API key di Google AI Studio, lalu tempel sebagai nilai `GEMINI_API_KEY` di `.env`.
+1. Buat API key di Google AI Studio, lalu isi `GEMINI_API_KEY` pada `.env` di folder utama proyek.
+2. Model bawaan adalah `gemini-4-hydrogen`; model dapat diganti melalui `GEMINI_MODEL`. Chat memakai tingkat thinking rendah dan batas jawaban ringkas agar respons lebih cepat.
 3. Jalankan `npm run dev` untuk lokal atau `npm start` untuk produksi. Backend membaca `.env`; jangan tempel API key ke kode frontend.
 
-Chat memakai Gemini API melalui backend Express dan tidak disimpan.
+Chat memakai Gemini API melalui backend Express, menampilkan indikator mengetik saat menunggu, dan tidak menyimpan percakapan.
 
 ## Menyimpan rekap setoran di Supabase dan Google Sheets
 1. Di Supabase, buka SQL Editor dan jalankan `supabase/schema.sql`.
@@ -38,7 +38,9 @@ Chat memakai Gemini API melalui backend Express dan tidak disimpan.
 ## Login
 - Developer dan Admin masuk memakai email/password Supabase. Developer membuat akun Admin di Supabase dan mendaftarkan profil role `admin` dengan query di atas.
 - Admin membuat akun Mustami'/ah di **Pengguna & Akses**: username adalah nama yang dimasukkan, dan Admin menentukan password awal (minimal 8 karakter).
-- Template import berisi kolom **Nama Santri**, **Kelompok**, **Jenis Kelamin** (Laki-laki/Perempuan), dan **Nama Mustami'/ah**. Jalankan ulang `supabase/schema.sql` untuk mengganti kolom `kelas` lama menjadi `kelompok`; data kelompok lama tetap dipertahankan, sedangkan jenis kelamin yang belum tercatat tetap kosong.
+- Impor santri tersedia di **Santri & Import**: unduh template Excel, isi **Nama Santri**, **Kelompok**, **Jenis Kelamin** (Laki-laki/Perempuan), dan **Nama Mustami'/ah**, lalu tinjau pratinjau sebelum disimpan.
+- Impor akun tersedia di **Pengguna & Akses**: unduh template Excel, isi **Nama Mustami'/ah** dan **Password Awal** (minimal 8 karakter), lalu tinjau pratinjau sebelum disimpan. File template berisi password awal; simpan dan bagikan dengan aman.
+- Impor menggunakan file Excel (`.xlsx`). Jalankan ulang `supabase/schema.sql` untuk mengganti kolom `kelas` lama menjadi `kelompok`; data kelompok lama tetap dipertahankan, sedangkan jenis kelamin yang belum tercatat tetap kosong.
 - Backend memeriksa token Supabase dan role profil di setiap endpoint. Chat tidak disimpan.
 
 File `.env` diabaikan Git; `.env.example` hanya berisi placeholder.

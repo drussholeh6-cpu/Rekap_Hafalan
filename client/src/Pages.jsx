@@ -1,39 +1,87 @@
-import { useState, useEffect } from 'react';
-import { Sparkles, Send, Search, Trash2, Plus, X, Clock, LogIn, ShieldCheck, Eye, EyeOff, Download } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
+import { Sparkles, Send, Search, Trash2, Plus, X, Clock, LogIn, ShieldCheck, Eye, EyeOff, Download, Upload } from 'lucide-react';
 
 const LBL = { 1: 'Perlu bimbingan', 2: 'Kurang lancar', 3: 'Cukup lancar', 4: 'Lancar', 5: 'Sangat lancar / Mutqin' };
 export const stars = (n) => '★'.repeat(n) + '☆'.repeat(5 - n);
 const nowL = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
 const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
-const parseCsvRows = (text) => {
-  const rows = [];
-  let row = [];
-  let cell = '';
-  let quoted = false;
-  for (let i = 0; i < text.length; i++) {
-    const char = text[i];
-    if (quoted) {
-      if (char === '"' && text[i + 1] === '"') { cell += '"'; i++; }
-      else if (char === '"') quoted = false;
-      else cell += char;
-    } else if (char === '"' && cell.length === 0) quoted = true;
-    else if (char === ',') { row.push(cell.trim()); cell = ''; }
-    else if (char === '\r' || char === '\n') {
-      if (char === '\r' && text[i + 1] === '\n') i++;
-      row.push(cell.trim()); rows.push(row); row = []; cell = '';
-    } else cell += char;
-  }
-  if (cell.length || row.length) { row.push(cell.trim()); rows.push(row); }
-  return rows;
-};
-const rowsToCsv = (rows) => rows.map((row) => row.map((value) => {
-  const text = String(value ?? '');
-  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-}).join(',')).join('\n');
 const loadExcelJS = async () => {
   const module = await import('exceljs');
   return module.default || module;
 };
+const normalizeHeader = (value) => String(value || '').trim().toLowerCase().replace(/’/g, "'");
+const readExcelRows = async (file, expectedHeaders) => {
+  if (!/\.xlsx$/i.test(file.name)) throw new Error('Pilih file template Excel (.xlsx).');
+  const ExcelJS = await loadExcelJS();
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(await file.arrayBuffer());
+  const worksheet = workbook.worksheets[0];
+  if (!worksheet) throw new Error('File Excel tidak memiliki worksheet.');
+
+  const headers = expectedHeaders.map((_, index) => normalizeHeader(worksheet.getRow(1).getCell(index + 1).text));
+  if (!expectedHeaders.every((header, index) => headers[index] === normalizeHeader(header))) {
+    throw new Error(`Kolom Excel harus: ${expectedHeaders.join(', ')}.`);
+  }
+
+  const rows = [];
+  worksheet.eachRow((row, rowNumber) => {
+    if (rowNumber === 1) return;
+    const values = expectedHeaders.map((_, index) => String(row.getCell(index + 1).text || ''));
+    if (values.some((value) => value.trim())) rows.push({ rowNumber, values });
+  });
+  if (!rows.length) throw new Error('File Excel belum berisi data.');
+  return rows;
+};
+const downloadExcelTemplate = async ({ fileName, sheetName, columns, instructions, genderColumn, textColumns = [] }) => {
+  const ExcelJS = await loadExcelJS();
+  const workbook = new ExcelJS.Workbook();
+  const worksheet = workbook.addWorksheet(sheetName);
+  worksheet.columns = columns;
+  worksheet.addRow(columns.map(() => ''));
+  worksheet.views = [{ state: 'frozen', ySplit: 1 }];
+  worksheet.autoFilter = `A1:${String.fromCharCode(64 + columns.length)}1`;
+  textColumns.forEach((column) => { worksheet.getColumn(column).numFmt = '@'; });
+  worksheet.getRow(1).height = 28;
+  worksheet.getRow(1).eachCell((cell) => {
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F766E' } };
+    cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    cell.alignment = { vertical: 'middle', horizontal: 'center' };
+  });
+  if (genderColumn) {
+    for (let row = 2; row <= 1000; row++) {
+      worksheet.getCell(row, genderColumn).dataValidation = {
+        type: 'list',
+        allowBlank: false,
+        formulae: ['"Laki-laki,Perempuan"'],
+      };
+    }
+  }
+  const guide = workbook.addWorksheet('Petunjuk');
+  guide.columns = [{ width: 100 }];
+  guide.addRows([['PETUNJUK PENGISIAN'], ...instructions.map((instruction) => [instruction])]);
+  guide.getCell('A1').font = { bold: true, color: { argb: 'FF0F766E' }, size: 14 };
+  guide.getColumn(1).alignment = { wrapText: true, vertical: 'middle' };
+  guide.getRow(1).height = 28;
+
+  const buffer = await workbook.xlsx.writeBuffer();
+  const url = URL.createObjectURL(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+};
+function ImportDialog({ title, onClose, busy, children }) {
+  return <div className="ov" onClick={() => { if (!busy) onClose(); }}>
+    <section className="card pad import-modal" role="dialog" aria-modal="true" aria-label={title} onClick={(event) => event.stopPropagation()}>
+      <div className="import-modal-head"><div><h2>{title}</h2><small>Unggah template Excel, periksa pratinjau, lalu simpan.</small></div>
+        <button type="button" className="gb ic" aria-label="Tutup popup" disabled={busy} onClick={onClose}><X size={17} /></button></div>
+      {children}
+    </section>
+  </div>;
+}
 
 export function Stars({ value, onChange }) {
   return <div className="stars">{[1, 2, 3, 4, 5].map((i) => <button type="button" key={i} className={i <= value ? 'on' : ''} onClick={() => onChange(i)}>★</button>)}</div>;
@@ -88,67 +136,33 @@ export function UjianPage({ santri, rows, onAdd }) {
 }
 
 export function DataPage({ santri, mustami, call, reload }) {
-  const [txt, setTxt] = useState("Nama Santri,Kelompok,Jenis Kelamin,Nama Mustami'/ah\n,,,");
-  const [prev, setPrev] = useState([]);
+  const [importOpen, setImportOpen] = useState(false);
+  const [preview, setPreview] = useState([]);
   const [importError, setImportError] = useState('');
-  const mapRows = (rows) => rows.filter((row) => row[0]).map((row) => {
-    const [nama, group, inputGender, namaMustami] = row;
-    const genderValue = (inputGender || '').trim().toLowerCase();
-    const gender = genderValue === 'laki-laki' ? 'Laki-laki' : genderValue === 'perempuan' ? 'Perempuan' : '';
-    const teacher = (namaMustami || '').trim().toLowerCase();
-    const mustamiExists = mustami.some((u) => u.e === teacher || u.n.toLowerCase() === teacher);
-    return {
-      n: nama,
-      group: group || '',
-      gender,
-      genderValid: Boolean(gender),
-      mustami: namaMustami || '',
-      mustamiExists,
-      ok: Boolean(gender) && mustamiExists,
-    };
-  });
-  const parse = () => {
-    setImportError('');
-    const rows = parseCsvRows(txt.replace(/^\uFEFF/, ''));
-    const headers = (rows[0] || []).map((cell) => cell.trim().toLowerCase().replace(/’/g, "'"));
-    const legacy = headers[0] === 'nama santri' && headers[1] === 'kelas' && ['nama ustadz', 'username ustadz'].includes(headers[2]);
-    setPrev(mapRows(legacy
-      ? rows.slice(1).map((row) => [row[0], row[1], '', row[2]])
-      : rows.slice(1)));
-  };
+  const [saving, setSaving] = useState(false);
   const readFile = async (event) => {
     const file = event.target.files?.[0];
     if (!file) return;
     setImportError('');
-    setPrev([]);
+    setPreview([]);
     try {
-      if (/\.xlsx$/i.test(file.name)) {
-        const ExcelJS = await loadExcelJS();
-        const workbook = new ExcelJS.Workbook();
-        await workbook.xlsx.load(await file.arrayBuffer());
-        const worksheet = workbook.worksheets[0];
-        if (!worksheet) throw new Error('File Excel tidak memiliki worksheet.');
-        const headers = [1, 2, 3, 4].map((column) => worksheet.getRow(1).getCell(column).text.trim().toLowerCase().replace(/’/g, "'"));
-        const currentTemplate = headers[0] === 'nama santri' && headers[1] === 'kelompok'
-          && headers[2] === 'jenis kelamin' && headers[3] === "nama mustami'/ah";
-        const legacyTemplate = headers[0] === 'nama santri' && headers[1] === 'kelas'
-          && ['nama ustadz', 'username ustadz'].includes(headers[2]);
-        if (!currentTemplate && !legacyTemplate) {
-          throw new Error("Kolom Excel harus: Nama Santri, Kelompok, Jenis Kelamin, Nama Mustami'/ah.");
-        }
-        const rows = [];
-        worksheet.eachRow((row, rowNumber) => {
-          if (rowNumber > 1) {
-            const values = [1, 2, 3, 4].map((column) => row.getCell(column).text.trim());
-            rows.push(legacyTemplate ? [values[0], values[1], '', values[2]] : values);
-          }
-        });
-        setTxt(rowsToCsv([['Nama Santri', 'Kelompok', 'Jenis Kelamin', "Nama Mustami'/ah"], ...rows]));
-      } else if (/\.csv$/i.test(file.name)) {
-        setTxt((await file.text()).replace(/^\uFEFF/, ''));
-      } else {
-        throw new Error('Pilih file Excel (.xlsx) atau CSV (.csv).');
-      }
+      const rows = await readExcelRows(file, ['Nama Santri', 'Kelompok', 'Jenis Kelamin', "Nama Mustami'/ah"]);
+      setPreview(rows.map(({ rowNumber, values }) => {
+        const [rawName, rawGroup, rawGender, rawMustamiName] = values;
+        const name = rawName.trim();
+        const group = rawGroup.trim();
+        const inputGender = rawGender.trim();
+        const mustamiName = rawMustamiName.trim();
+        const genderValue = inputGender.toLowerCase();
+        const gender = genderValue === 'laki-laki' ? 'Laki-laki' : genderValue === 'perempuan' ? 'Perempuan' : '';
+        const teacher = mustamiName.toLowerCase();
+        const mustamiExists = mustami.some((user) => user.e?.toLowerCase() === teacher || user.n.toLowerCase() === teacher);
+        const errors = [];
+        if (!name) errors.push('Nama santri wajib diisi');
+        if (!gender) errors.push('Jenis kelamin tidak valid');
+        if (!mustamiName || !mustamiExists) errors.push("Mustami'/ah tidak ditemukan");
+        return { rowNumber, n: name, group, gender, mustami: mustamiName, ok: errors.length === 0, errors };
+      }));
     } catch (error) {
       setImportError(error.message || 'File tidak dapat dibaca.');
     } finally {
@@ -158,52 +172,70 @@ export function DataPage({ santri, mustami, call, reload }) {
   const downloadTemplate = async () => {
     setImportError('');
     try {
-      const ExcelJS = await loadExcelJS();
-      const workbook = new ExcelJS.Workbook();
-      const worksheet = workbook.addWorksheet('Data Santri');
-      worksheet.columns = [
-        { header: 'Nama Santri', key: 'nama', width: 30 },
-        { header: 'Kelompok', key: 'kelompok', width: 20 },
-        { header: 'Jenis Kelamin', key: 'gender', width: 20 },
-        { header: "Nama Mustami'/ah", key: 'mustami', width: 30 },
-      ];
-      worksheet.addRow({ nama: '', kelompok: '', gender: '', mustami: '' });
-      worksheet.getRow(1).font = { bold: true };
-      worksheet.autoFilter = 'A1:D1';
-      for (let row = 2; row <= 1000; row++) {
-        worksheet.getCell(`C${row}`).dataValidation = { type: 'list', allowBlank: false, formulae: ['"Laki-laki,Perempuan"'] };
-      }
-      const buffer = await workbook.xlsx.writeBuffer();
-      const url = URL.createObjectURL(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'template-import-santri.xlsx';
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 0);
+      await downloadExcelTemplate({
+        fileName: 'template-import-santri.xlsx',
+        sheetName: 'Data Santri',
+        columns: [
+          { header: 'Nama Santri', key: 'nama', width: 30 },
+          { header: 'Kelompok', key: 'kelompok', width: 20 },
+          { header: 'Jenis Kelamin', key: 'gender', width: 20 },
+          { header: "Nama Mustami'/ah", key: 'mustami', width: 30 },
+        ],
+        instructions: [
+          'Isi data pada sheet Data Santri, satu santri untuk setiap baris.',
+          'Kelompok boleh dikosongkan. Jenis kelamin harus Laki-laki atau Perempuan.',
+          "Isi Nama Mustami'/ah dengan nama atau username yang sudah terdaftar.",
+          'Jangan mengubah atau menghapus nama kolom pada baris pertama.',
+        ],
+        genderColumn: 3,
+      });
     } catch (error) {
       setImportError(error.message || 'Template Excel gagal dibuat.');
     }
   };
-  const save = async () => { const r = await call('/api/santri/import', { method: 'POST', body: JSON.stringify({ rows: prev.filter((p) => p.ok) }) }); window.toast(`${r.inserted} santri tersimpan`); setPrev([]); reload(); };
+  const save = async () => {
+    const validRows = preview.filter((row) => row.ok);
+    if (!validRows.length) return;
+    setImportError('');
+    setSaving(true);
+    try {
+      const result = await call('/api/santri/import', {
+        method: 'POST',
+        body: JSON.stringify({
+          rows: validRows.map(({ n, group, gender, mustami }) => ({ n, group, gender, mustami })),
+        }),
+      });
+      await reload();
+      window.toast(`${result.inserted} dari ${validRows.length} santri tersimpan`);
+      setImportOpen(false);
+      setPreview([]);
+    } catch (error) {
+      setImportError(error.message || 'Import santri gagal disimpan.');
+    } finally {
+      setSaving(false);
+    }
+  };
   return (<>
-    <div className="card pad"><h2>Import dari Spreadsheet/CSV</h2>
-      <p className="mu">Isi nama santri, kelompok, jenis kelamin (Laki-laki/Perempuan), serta nama Mustami'/ah yang sudah terdaftar.</p>
-      <div className="import-actions"><button type="button" className="gb" onClick={downloadTemplate}><Download size={15} /> Unduh template Excel</button>
-        <input type="file" accept=".csv,.xlsx" onChange={readFile} /></div>
-      {importError && <p className="import-error" role="alert">{importError}</p>}
-      <label>Isi data untuk pratinjau (CSV)</label><textarea rows={4} value={txt} onChange={(e) => { setTxt(e.target.value); setImportError(''); }} />
-      <button className="gb pri" onClick={parse}>Pratinjau</button>
-      {prev.length > 0 && <><Table head={['Nama Santri', 'Kelompok', 'Jenis Kelamin', "Mustami'/ah"]} rows={prev.map((p) => [
-        p.n,
-        p.group,
-        p.genderValid ? p.gender : <em className="red" key="gender">pilih Laki-laki/Perempuan</em>,
-        p.mustamiExists ? p.mustami : <em className="red" key="mustami">tidak ditemukan</em>,
-      ])} />
-        <button className="gb pri" onClick={save}>Simpan massal ({prev.filter((p) => p.ok).length})</button></>}</div>
+    <div className="card pad bar"><div className="import-page-heading"><h2>Data Santri</h2><small>Kelola daftar peserta dan pembagian kelompok.</small></div>
+      <button type="button" className="gb pri" onClick={() => { setImportError(''); setPreview([]); setImportOpen(true); }}><Upload size={15} /> Import Santri dari Excel</button></div>
     <div className="card pad"><h2>Mapping Santri ke Mustami'/ah</h2><Table head={['Santri', 'Kelompok', 'Jenis Kelamin', "Mustami'/ah"]}
       rows={santri.map((s) => [s.n, s.group || s.k || '', s.gender || 'Belum diisi', <select key={s.id} value={s.u || ''} onChange={(e) => call(`/api/santri/${s.id}`, { method: 'PATCH', body: JSON.stringify({ u: e.target.value }) }).then(reload)}><option value="">Belum ada</option>{mustami.map((u) => <option key={u.id} value={u.id}>{u.n}{u.on ? '' : ' (nonaktif)'}</option>)}</select>])} /></div>
+    {importOpen && <ImportDialog title="Import Santri dari Excel" busy={saving} onClose={() => setImportOpen(false)}>
+      <p className="mu">Gunakan template Excel, lalu periksa nama, kelompok, jenis kelamin, dan Mustami'/ah sebelum menyimpan.</p>
+      <div className="import-actions"><button type="button" className="gb" disabled={saving} onClick={downloadTemplate}><Download size={15} /> Unduh template Excel</button>
+        <label className="import-file-label">Pilih file .xlsx<input className="import-file" type="file" accept=".xlsx" disabled={saving} onChange={readFile} /></label></div>
+      {importError && <p className="import-error" role="alert">{importError}</p>}
+      {preview.length > 0 && <>
+        <div className="import-summary"><b>Pratinjau: {preview.length} baris</b><span>{preview.filter((row) => row.ok).length} siap · {preview.filter((row) => !row.ok).length} perlu diperbaiki</span></div>
+        <div className="import-preview"><Table head={['Baris', 'Nama Santri', 'Kelompok', 'Jenis Kelamin', "Mustami'/ah", 'Status']} rows={preview.map((row) => [
+          row.rowNumber, row.n || '—', row.group || '—', row.gender || '—', row.mustami || '—',
+          row.ok ? <em key="status">Siap diimpor</em> : <em className="red" key="status">{row.errors.join('; ')}</em>,
+        ])} /></div>
+        <p className="mu">Baris yang tidak valid tidak akan disimpan. Perbaiki file Excel lalu unggah kembali.</p>
+        <div className="import-footer"><button type="button" className="gb" disabled={saving} onClick={() => setImportOpen(false)}>Batal</button>
+          <button type="button" className="gb pri" disabled={saving || !preview.some((row) => row.ok)} onClick={save}>{saving ? 'Menyimpan…' : `Simpan ${preview.filter((row) => row.ok).length} santri`}</button></div>
+      </>}
+    </ImportDialog>}
   </>);
 }
 
@@ -215,21 +247,20 @@ export function Table({ head, rows }) {
 export function Chat({ call }) {
   const [open, setOpen] = useState(false); const [q, setQ] = useState(''); const [busy, setBusy] = useState(false);
   const [m, setM] = useState([{ b: 1, t: 'Halo! Saya Gemini, asisten HafalanKu. Mau tanya apa?' }]);
+  const messagesRef = useRef(null);
+  useEffect(() => {
+    if (messagesRef.current) messagesRef.current.scrollTop = messagesRef.current.scrollHeight;
+  }, [m, open]);
   const ask = async (value) => {
     const text = value.trim();
     if (!text || busy) return;
-    const history = [...m.filter((x) => x.role === 'user' || x.role === 'model').slice(-10).map(({ role, t }) => ({ role, text: t })), { role: 'user', text }];
-    setM((p) => [...p, { b: 0, role: 'user', t: text }]); setQ(''); setBusy(true);
+    const history = [...m.filter((x) => x.role === 'user' || x.role === 'model').slice(-6).map(({ role, t }) => ({ role, text: t })), { role: 'user', text }];
+    setM((p) => [...p, { b: 0, role: 'user', t: text }, { b: 1, role: 'typing', t: '' }]); setQ(''); setBusy(true);
     try {
       const result = await call('/api/chat', { method: 'POST', body: JSON.stringify({ messages: history }) });
-      setM((p) => [...p, { b: 1, role: 'model', t: result.reply }]);
+      setM((p) => [...p.slice(0, -1), { b: 1, role: 'model', t: result.reply }]);
     } catch (error) {
-      setM((p) => {
-        const next = [...p];
-        const last = next[next.length - 1];
-        if (last && last.role === 'user' && last.t === text) next[next.length - 1] = { ...last, role: 'error' };
-        return [...next, { b: 1, t: error.message || 'Terjadi kesalahan saat menghubungi Gemini.' }];
-      });
+      setM((p) => [...p.slice(0, -1), { b: 1, role: 'error', t: error.message || 'Terjadi kesalahan saat menghubungi Gemini.' }]);
     } finally {
       setBusy(false);
     }
@@ -238,9 +269,11 @@ export function Chat({ call }) {
     <div className="ai">
       {open && <div className="aip">
         <div className="aih"><span className="spk"><Sparkles size={18} /></span><div><b>Tanya AI</b><small>Didukung Gemini</small></div><button className="gb ic sm" aria-label="Tutup" onClick={() => setOpen(false)}><X size={15} /></button></div>
-        <div className="msgs">{m.map((x, i) => <p key={i} className={x.b ? 'b' : 'u'}>{x.t}</p>)}</div>
+        <div className="msgs" ref={messagesRef} aria-live="polite">{m.map((x, i) => x.role === 'typing'
+          ? <p key={i} className="b typing" role="status"><span>Gemini sedang mengetik</span><span className="typing-dots"><i /><i /><i /></span></p>
+          : <p key={i} className={`${x.b ? 'b' : 'u'}${x.role === 'error' ? ' err' : ''}`}>{x.t}</p>)}</div>
         <div className="chips">{['Cara input setoran?', "Cara memberi akses Mustami'/ah?", 'Cara import santri?'].map((c) => <button key={c} className="gb sm" disabled={busy} onClick={() => ask(c)}>{c}</button>)}</div>
-        <div className="cin"><input value={q} disabled={busy} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && ask(q)} placeholder={busy ? 'Gemini sedang menjawab…' : 'Tulis pertanyaan…'} /><button className="gb pri ic" aria-label="Kirim" disabled={busy} onClick={() => ask(q)}>{busy ? '…' : <Send size={15} />}</button></div>
+        <div className="cin"><input value={q} disabled={busy} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && ask(q)} placeholder={busy ? 'Gemini sedang mengetik…' : 'Tulis pertanyaan…'} /><button className="gb pri ic" aria-label="Kirim" disabled={busy} onClick={() => ask(q)}>{busy ? '…' : <Send size={15} />}</button></div>
       </div>}
       <button className="gb aib" onClick={() => setOpen(!open)}><span className="spk"><Sparkles size={16} /></span> Tanya AI</button>
     </div>
@@ -269,7 +302,7 @@ export function LoginPage({ onLogin }) {
       <form className="card login-card" onSubmit={submit}>
         <span className="login-mark"><ShieldCheck size={23} /></span>
         <h1>Masuk ke HafalanKu</h1>
-        <p className="mu">Mustami'/ah masuk dengan nama. Admin dan developer masuk dengan email.</p>
+        <p className="mu">Mustami'/ah masuk dengan nama.</p>
         <label htmlFor="login-identifier">Username Mustami'/ah atau email</label>
         <input id="login-identifier" autoComplete="username" value={identifier} onChange={(e) => setIdentifier(e.target.value)} required />
         <label htmlFor="login-password">Password</label>
@@ -289,7 +322,9 @@ export function LoginPage({ onLogin }) {
 const fmt = (d) => new Date(d).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
 export function UsersPage({ users, call, reload }) {
   const [q, setQ] = useState(''); const [fl, setFl] = useState('all'); const [ed, setEd] = useState(null); const [del, setDel] = useState(null);
-  const rows = users.filter((u) => (u.n + u.username).toLowerCase().includes(q.toLowerCase()) && (fl === 'all' || (fl === 'on') === u.on));
+  const [importOpen, setImportOpen] = useState(false); const [importPreview, setImportPreview] = useState([]);
+  const [importError, setImportError] = useState(''); const [importBusy, setImportBusy] = useState(false);
+  const rows = users.filter((u) => (`${u.n} ${u.username || ''}`).toLowerCase().includes(q.toLowerCase()) && (fl === 'all' || (fl === 'on') === u.on));
   const save = async () => {
     if (!ed.n.trim() || ed.password.length < 8) return window.toast('Isi nama dan password minimal 8 karakter');
     try {
@@ -309,9 +344,109 @@ export function UsersPage({ users, call, reload }) {
       setDel(null); reload(); window.toast("Akun Mustami'/ah dihapus");
     } catch (e) { window.toast(e.message || 'Gagal menghapus akun'); }
   };
+  const readImportFile = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setImportPreview([]);
+    setImportError('');
+    try {
+      const fileRows = await readExcelRows(file, ["Nama Mustami'/ah", 'Password Awal']);
+      const names = fileRows.map(({ values }) => values[0].trim().toLowerCase());
+      const nameCounts = new Map();
+      names.filter(Boolean).forEach((name) => nameCounts.set(name, (nameCounts.get(name) || 0) + 1));
+      setImportPreview(fileRows.map(({ rowNumber, values }) => {
+        const [rawName, password] = values;
+        const name = rawName.trim();
+        const normalizedName = name.toLowerCase();
+        const existing = users.find((user) => user.n.trim().toLowerCase() === normalizedName
+          || user.username?.trim().toLowerCase() === normalizedName);
+        const errors = [];
+        if (name.length < 2 || name.length > 80) errors.push('Nama harus 2–80 karakter');
+        if (password.length < 8) errors.push('Password minimal 8 karakter');
+        if (nameCounts.get(normalizedName) > 1) errors.push('Nama duplikat di file');
+        if (existing?.hasLogin) errors.push('Akun dengan nama ini sudah memiliki login');
+        return {
+          rowNumber,
+          n: name,
+          password,
+          ok: errors.length === 0,
+          errors,
+          saved: false,
+          apiError: '',
+        };
+      }));
+    } catch (error) {
+      setImportError(error.message || 'File Excel tidak dapat dibaca.');
+    } finally {
+      event.target.value = '';
+    }
+  };
+  const downloadUserTemplate = async () => {
+    setImportError('');
+    try {
+      await downloadExcelTemplate({
+        fileName: 'template-import-mustamiah.xlsx',
+        sheetName: 'Data Mustami ah',
+        columns: [
+          { header: "Nama Mustami'/ah", key: 'nama', width: 32 },
+          { header: 'Password Awal', key: 'password', width: 28 },
+        ],
+        instructions: [
+          "Isi nama Mustami'/ah dan password awal, satu akun untuk setiap baris.",
+          'Password awal minimal 8 karakter. Nama akan digunakan sebagai username untuk login.',
+          'Simpan template dengan akses terbatas karena file ini memuat password awal.',
+          "Jangan mengubah atau menghapus nama kolom pada sheet Data Mustami ah.",
+        ],
+        textColumns: [2],
+      });
+    } catch (error) {
+      setImportError(error.message || 'Template Excel gagal dibuat.');
+    }
+  };
+  const saveImportedUsers = async () => {
+    const pending = importPreview.some((row) => row.ok && !row.saved);
+    if (!pending) return;
+    setImportBusy(true);
+    setImportError('');
+    const results = [...importPreview];
+    let savedNow = 0;
+    try {
+      for (let index = 0; index < results.length; index++) {
+        const row = results[index];
+        if (!row.ok || row.saved) continue;
+        try {
+          await call('/api/users', {
+            method: 'POST',
+            body: JSON.stringify({ n: row.n, password: row.password }),
+          });
+          results[index] = { ...row, saved: true, apiError: '' };
+          savedNow++;
+        } catch (error) {
+          results[index] = { ...row, apiError: error.message || "Gagal membuat akun Mustami'/ah." };
+        }
+        setImportPreview([...results]);
+      }
+      await reload();
+      const failedCount = results.filter((row) => row.ok && !row.saved).length;
+      const invalidCount = results.filter((row) => !row.ok).length;
+      if (!failedCount && !invalidCount) {
+        window.toast(`${savedNow} akun Mustami'/ah berhasil dibuat`);
+        setImportOpen(false);
+        setImportPreview([]);
+      } else {
+        const savedCount = results.filter((row) => row.saved).length;
+        setImportError(`${savedCount} akun berhasil disimpan. ${failedCount} gagal dan ${invalidCount} baris perlu diperbaiki.`);
+      }
+    } catch (error) {
+      setImportError(error.message || 'Gagal menyegarkan daftar akun setelah import.');
+    } finally {
+      setImportBusy(false);
+    }
+  };
   return (<>
     <div className="card pad bar"><label className="search"><Search size={15} /><input placeholder="Cari nama atau username…" value={q} onChange={(e) => setQ(e.target.value)} /></label>
       <select className="fsel" value={fl} onChange={(e) => setFl(e.target.value)}><option value="all">Semua akses</option><option value="on">Akses aktif</option><option value="off">Akses nonaktif</option></select>
+      <button type="button" className="gb" onClick={() => { setImportError(''); setImportPreview([]); setImportOpen(true); }}><Upload size={15} /> Import Excel</button>
       <button className="gb pri" onClick={() => setEd({ n: '', password: '' })}><Plus size={16} /> Tambah Mustami'/ah</button></div>
     <p className="mu">Username Mustami'/ah adalah namanya. Admin mengatur password awal; akses nonaktif langsung memblokir login.</p>
     <div className="card pad"><Table head={['Nama', 'Username', 'Santri', 'Akun', 'Akses', 'Dibuat', 'Aksi']} rows={rows.map((u) => [u.n, u.username || u.n.toLowerCase(), u.santri,
@@ -324,6 +459,25 @@ export function UsersPage({ users, call, reload }) {
       <label>Nama Mustami'/ah (username)</label><input value={ed.n} onChange={(e) => setEd({ ...ed, n: e.target.value })} autoComplete="off" />
       <label>Password awal (minimal 8 karakter)</label><input type="password" autoComplete="new-password" value={ed.password} onChange={(e) => setEd({ ...ed, password: e.target.value })} />
       <div className="two" style={{ marginTop: 16 }}><button className="gb" onClick={() => setEd(null)}>Batal</button><button className="gb pri" onClick={save}>Buat akun</button></div></div></div>}
+    {importOpen && <ImportDialog title="Import Mustami'/ah dari Excel" busy={importBusy} onClose={() => setImportOpen(false)}>
+      <p className="mu">Unggah data nama dan password awal. Password disamarkan pada pratinjau; jaga file Excel agar tidak dibagikan sembarangan.</p>
+      <div className="import-actions"><button type="button" className="gb" disabled={importBusy} onClick={downloadUserTemplate}><Download size={15} /> Unduh template Excel</button>
+        <label className="import-file-label">Pilih file .xlsx<input className="import-file" type="file" accept=".xlsx" disabled={importBusy} onChange={readImportFile} /></label></div>
+      {importError && <p className="import-error" role="alert">{importError}</p>}
+      {importPreview.length > 0 && <>
+        <div className="import-summary"><b>Pratinjau: {importPreview.length} baris</b><span>{importPreview.filter((row) => row.ok).length} valid · {importPreview.filter((row) => !row.ok).length} perlu diperbaiki · {importPreview.filter((row) => row.saved).length} tersimpan</span></div>
+        <div className="import-preview"><Table head={['Baris', "Nama Mustami'/ah", 'Username', 'Password Awal', 'Status']} rows={importPreview.map((row) => [
+          row.rowNumber, row.n || '—', row.n ? row.n.toLowerCase() : '—', row.password ? `${'•'.repeat(Math.min(row.password.length, 12))} (${row.password.length} karakter)` : '—',
+          row.saved ? <em key="status">Tersimpan</em>
+            : row.apiError ? <em className="red" key="status">{row.apiError}</em>
+              : row.ok ? <em key="status">Siap diimpor</em> : <em className="red" key="status">{row.errors.join('; ')}</em>,
+        ])} /></div>
+        <div className="import-footer"><button type="button" className="gb" disabled={importBusy} onClick={() => setImportOpen(false)}>Tutup</button>
+          <button type="button" className="gb pri" disabled={importBusy || !importPreview.some((row) => row.ok && !row.saved)} onClick={saveImportedUsers}>
+            {importBusy ? 'Menyimpan…' : `Simpan ${importPreview.filter((row) => row.ok && !row.saved).length} akun`}
+          </button></div>
+      </>}
+    </ImportDialog>}
   </>);
 }
 
