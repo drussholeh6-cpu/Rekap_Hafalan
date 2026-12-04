@@ -7,6 +7,15 @@ export const U = [
   { id: 'u4', n: 'Zainab', e: 'zainab@pondok.id', on: false, t: '2026-07-12' },
 ];
 export let S = [['Abdullah','7A','u1'],['Hasan','7A','u1'],['Yusuf','7B','u1'],['Ibrahim','8A','u1'],['Aisyah','7A','u2'],['Khadijah','8B','u2'],['Maryam','8B','u2'],['Bilal','8A','u3']].map((a, i) => ({ id: i + 1, n: a[0], group: a[1], gender: null, u: a[2] }));
+export function replaceSantri(rows) {
+  S.splice(0, S.length, ...rows);
+}
+export function ensureSantri(student) {
+  const index = S.findIndex((item) => item.id === student.id);
+  if (index >= 0) S[index] = student;
+  else S.push(student);
+  return student;
+}
 export function ensureUser(user) {
   const existing = U.find((item) => item.id === user.id);
   if (existing) {
@@ -32,9 +41,10 @@ const log = (a) => LOG.unshift({ t: new Date().toISOString(), a });
 
 export function handle(m, p, b = {}, c = { role: 'ustadz', uid: 'u1' }) {
   const R = (body, status = 200) => ({ status, body });
-  const admin = c.role !== 'ustadz', me = U.find((u) => u.id === c.uid);
+  const userId = c.uid || c.app_user_id || c.id;
+  const admin = c.role !== 'ustadz', me = U.find((u) => u.id === userId);
   if (!admin && !(me && me.on)) return R({ error: 'Akses dinonaktifkan' }, 403);
-  const own = admin ? S : S.filter((s) => s.u === c.uid), ids = own.map((s) => s.id);
+  const own = admin ? S : S.filter((s) => s.u === userId), ids = own.map((s) => s.id);
   const nm = (a) => a.filter((x) => ids.includes(x.s)).map((x) => ({ ...x, nama: S.find((s) => s.id === x.s).n })).sort((a, b) => b.t.localeCompare(a.t));
   const k = `${m} ${p}`, id = p.split('/')[2], who = me ? me.n : 'Admin';
   if (k === 'GET /santri') return R(own);
@@ -46,7 +56,46 @@ export function handle(m, p, b = {}, c = { role: 'ustadz', uid: 'u1' }) {
     (p === '/setoran' ? Z : X).unshift(row); log(`${who} mencatat ${p.slice(1)} untuk ${nama}`);
     return R({ ...row, nama });
   }
+  if (m === 'PATCH' && p.startsWith('/setoran/')) {
+    const row = Z.find((item) => String(item.id) === id);
+    if (!row) return R({ error: 'Setoran tidak ditemukan.' }, 404);
+    if (!admin && !ids.includes(row.s)) return R({ error: 'Setoran bukan bagian dari bimbingan Anda.' }, 403);
+    const student = S.find((item) => item.id === Number(b.s));
+    if (!student || (!admin && !ids.includes(student.id))) return R({ error: 'Santri bukan bagian dari bimbingan Anda.' }, 403);
+    const lastPage = b.h_akhir == null ? Number(b.h) : Number(b.h_akhir);
+    if (!['Ziyadah', 'Murajaah'].includes(b.j)
+      || !Number.isInteger(Number(b.juz)) || Number(b.juz) < 1 || Number(b.juz) > 30
+      || !Number.isInteger(Number(b.h)) || Number(b.h) < 1 || Number(b.h) > 20
+      || !Number.isInteger(lastPage) || lastPage < Number(b.h) || lastPage > 20
+      || !Number.isInteger(Number(b.r)) || Number(b.r) < 1 || Number(b.r) > 5
+      || (b.c != null && typeof b.c !== 'string')) return R({ error: 'Data setoran tidak valid.' }, 400);
+    Object.assign(row, { s: student.id, j: b.j, juz: Number(b.juz), h: Number(b.h), h_akhir: lastPage, r: Number(b.r), c: b.c || '', nama: student.n });
+    log(`${who} mengubah setoran ${student.n}`); return R(row);
+  }
+  if (m === 'DELETE' && p.startsWith('/setoran/')) {
+    const index = Z.findIndex((item) => String(item.id) === id);
+    if (index < 0) return R({ error: 'Setoran tidak ditemukan.' }, 404);
+    if (!admin && !ids.includes(Z[index].s)) return R({ error: 'Setoran bukan bagian dari bimbingan Anda.' }, 403);
+    log(`${who} menghapus setoran ${Z[index].nama || ''}`); Z.splice(index, 1); return R({ ok: true });
+  }
   if (!admin) return R({ error: 'Khusus admin' }, 403);
+  if (k === 'POST /santri') {
+    const name = typeof b.n === 'string' ? b.n.trim() : '';
+    if (name.length < 2 || name.length > 80) return R({ error: 'Nama santri harus 2–80 karakter.' }, 400);
+    if (b.gender !== 'Laki-laki' && b.gender !== 'Perempuan') return R({ error: 'Pilih jenis kelamin santri.' }, 400);
+    const teacher = U.find((user) => user.id === b.u);
+    if (!teacher) return R({ error: "Pilih Mustami'/ah yang terdaftar." }, 400);
+    const student = { id: b.id || Date.now(), n: name, group: String(b.group || '').trim(), gender: b.gender, u: teacher.id };
+    S.push(student); log(`Santri ${student.n} ditambahkan`); return R(student, 201);
+  }
+  if (m === 'DELETE' && p.startsWith('/santri/')) {
+    const student = S.find((item) => item.id === Number(id));
+    if (!student) return R({ error: 'Santri tidak ditemukan.' }, 404);
+    if (Z.some((row) => row.s === student.id) || X.some((row) => row.s === student.id)) {
+      return R({ error: 'Santri memiliki riwayat setoran atau ujian. Riwayat harus tetap aman.' }, 409);
+    }
+    S.splice(S.indexOf(student), 1); log(`Santri ${student.n} dihapus`); return R({ ok: true });
+  }
   if (k === 'GET /users') return R(U.map((u) => ({ ...u, santri: S.filter((s) => s.u === u.id).length })));
   if (k === 'POST /users') { const u = { id: 'u' + Date.now(), n: b.n, e: b.e, on: true, t: new Date().toISOString().slice(0, 10) }; U.push(u); log(`Pengguna ${u.n} ditambahkan`); return R(u); }
   if (m === 'PATCH' && p.startsWith('/users/')) {

@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState, useCallback } from 'react';
 import { BookOpen, LayoutDashboard, PenLine, GraduationCap, Users, UserCheck, Layers, Database, ScrollText, LogOut, Menu, Check, Sparkles } from 'lucide-react';
 import Chart, { Bars } from './Chart.jsx';
-import { SetoranPage, UjianPage, DataPage, UsersPage, LogPage, Chat, LoginPage, Table, stars } from './Pages.jsx';
+import { SetoranPage, UjianPage, DataPage, UsersPage, LogPage, LoginPage, Table, stars } from './Pages.jsx';
 
 const ROLE_LABEL = { developer: 'Super Admin', admin: 'Admin', ustadz: "Mustami'/ah" };
 const TITLE = { dash: 'Dashboard', setoran: 'Input Setoran', ujian: 'Ujian Hafalan', users: 'Pengguna & Akses', data: 'Santri & Import', log: 'Log Sistem' };
 const INFO = {
-  new: ['Apa yang baru', ['Waktu setoran dicatat otomatis oleh sistem dan tidak bisa diubah', 'Laporan statistik: jumlah santri yang setor per hari dan rata-rata halaman per setoran', "Admin dapat mengatur akses Mustami'/ah di Pengguna & Akses", 'Tanya AI tersedia di pojok kanan bawah']],
-  guideU: ['Panduan aplikasi', ['Buka Input Setoran, lalu pilih santri bimbingan Anda', 'Isi jenis setoran, juz, halaman, dan nilai bintang', 'Simpan. Waktu tercatat otomatis', 'Catat tasmi\u2019 dan ujian di menu Ujian Hafalan']],
+  new: ['Apa yang baru', ['Waktu setoran dicatat otomatis oleh sistem dan tidak bisa diubah', 'Laporan statistik: jumlah santri yang setor per hari dan rata-rata halaman per setoran', "Admin dapat mengatur akses Mustami'/ah di Pengguna & Akses"]],
+  guideU: ['Panduan aplikasi', ['Buka Input Setoran, lalu pilih santri bimbingan Anda', 'Pilih jenis setoran, juz, dan rentang halaman mulai-sampai', 'Simpan. Waktu tercatat otomatis', 'Catat tasmi\u2019 dan ujian di menu Ujian Hafalan']],
   guideA: ['Panduan aplikasi', ["Tambah atau impor Mustami'/ah di Pengguna & Akses", "Impor santri dari template Excel di Santri & Import, lalu tinjau pratinjau sebelum menyimpan", 'Pantau laporan harian di Dashboard']],
 };
 const groups = (role) => [
@@ -18,13 +18,17 @@ const groups = (role) => [
 const ymd = (d) => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
 const f1 = (v) => String(v).replace('.', ',');
 const sum = (a) => a.reduce((x, y) => x + y, 0);
+const pageCount = (row) => Math.max(1, (row.h_akhir ?? row.h) - row.h + 1);
+const pageRange = (row) => row.h_akhir != null && row.h_akhir !== row.h ? `${row.h}-${row.h_akhir}` : String(row.h);
 const circ = 2 * Math.PI * 34;
 
 export default function App() {
   const [auth, setAuth] = useState(null); const [authLoading, setAuthLoading] = useState(true);
+  const [loginNotice, setLoginNotice] = useState('');
   const role = auth?.profile?.role; const [page, setPage] = useState('dash'); const [side, setSide] = useState(false);
   const [santri, setSantri] = useState([]); const [setoran, setSetoran] = useState([]); const [ujian, setUjian] = useState([]); const [users, setUsers] = useState([]);
   const [blocked, setBlocked] = useState(false); const [msg, setMsg] = useState(''); const [pre, setPre] = useState('');
+  const [dashGroup, setDashGroup] = useState('all'); const [dashMustami, setDashMustami] = useState('all');
   const [range, setRange] = useState(7); const [active, setActive] = useState(6); const [info, setInfo] = useState(null);
   useEffect(() => { window.toast = (m) => { setMsg(m); clearTimeout(window.__t); window.__t = setTimeout(() => setMsg(''), 2400); }; }, []);
 
@@ -44,18 +48,25 @@ export default function App() {
             body: JSON.stringify({ refresh_token: session.refresh_token }),
           });
           result = await response.json();
-          if (!response.ok) throw new Error(result.error || 'Sesi login berakhir.');
+          if (!response.ok) {
+            const error = new Error(result.error || 'Sesi login berakhir.');
+            error.status = response.status;
+            throw error;
+          }
           sessionStorage.setItem('hafalanku-session', JSON.stringify(result));
           if (active) setAuth(result);
         } else if (!response.ok) {
-          throw new Error(result.error || 'Sesi login berakhir.');
+          const error = new Error(result.error || 'Sesi login berakhir.');
+          error.status = response.status;
+          throw error;
         } else if (active) {
           const restored = { ...session, profile: result.profile };
           sessionStorage.setItem('hafalanku-session', JSON.stringify(restored));
           setAuth(restored);
         }
-      } catch {
+      } catch (error) {
         sessionStorage.removeItem('hafalanku-session');
+        if (error?.status === 403) setLoginNotice(error.message);
       } finally {
         if (active) setAuthLoading(false);
       }
@@ -86,6 +97,7 @@ export default function App() {
   }, [auth?.access_token]);
 
   const signIn = async (identifier, password) => {
+    setLoginNotice('');
     const response = await fetch('/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -117,30 +129,57 @@ export default function App() {
       setter(list); window.toast('Gagal menyimpan'); return null;
     }
   };
+  const updateSetoran = async (id, row) => {
+    try {
+      const saved = await call(`/api/setoran/${id}`, { method: 'PATCH', body: JSON.stringify(row) });
+      setSetoran((current) => current.map((item) => item.id === id ? saved : item).sort((a, b) => b.t.localeCompare(a.t)));
+      return saved;
+    } catch (error) {
+      window.toast(error.message || 'Gagal mengubah setoran');
+      return null;
+    }
+  };
+  const deleteSetoran = async (id) => {
+    try {
+      await call(`/api/setoran/${id}`, { method: 'DELETE' });
+      setSetoran((current) => current.filter((item) => item.id !== id));
+      window.toast('Setoran berhasil dihapus');
+      return true;
+    } catch (error) {
+      window.toast(error.message || 'Gagal menghapus setoran');
+      return false;
+    }
+  };
 
   const n = range;
   const dl = useMemo(() => Array.from({ length: n }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - (n - 1 - i)); return d; }), [n]);
   const label = dl.map((d) => `${d.getDate()}/${d.getMonth() + 1}`);
-  const per = dl.map((d) => setoran.filter((z) => ymd(z.t) === ymd(d)));
+  const dashboardSantri = santri.filter((student) => (dashGroup === 'all' || (student.group || student.k || '') === dashGroup)
+    && (dashMustami === 'all' || student.u === dashMustami));
+  const dashboardSantriIds = new Set(dashboardSantri.map((student) => student.id));
+  const dashboardSetoran = setoran.filter((row) => dashboardSantriIds.has(row.s));
+  const dashboardUjian = ujian.filter((row) => dashboardSantriIds.has(row.s));
+  const per = dl.map((d) => dashboardSetoran.filter((z) => ymd(z.t) === ymd(d)));
   const sPerDay = per.map((r) => new Set(r.map((z) => z.s)).size);
-  const avgPg = per.map((r) => (r.length ? +(sum(r.map((z) => z.h)) / r.length).toFixed(1) : 0));
-  const all = per.flat(); const avgS = f1((sum(sPerDay) / n).toFixed(1)); const avgAll = all.length ? f1((sum(all.map((z) => z.h)) / all.length).toFixed(1)) : '0';
-  const done = new Set(setoran.filter((z) => ymd(z.t) === ymd(new Date())).map((z) => z.s));
-  const pct = santri.length ? Math.round((done.size / santri.length) * 100) : 0; const belum = santri.length - done.size;
-  const avg = setoran.length ? f1((sum(setoran.map((z) => z.r)) / setoran.length).toFixed(1)) : '0';
-  const todo = [...santri].sort((a, b) => done.has(a.id) - done.has(b.id)).slice(0, 7);
-  const ujianBulan = ujian.filter((x) => x.t.slice(0, 7) === ymd(new Date()).slice(0, 7)).length;
+  const avgPg = per.map((r) => (r.length ? +(sum(r.map(pageCount)) / r.length).toFixed(1) : 0));
+  const all = per.flat(); const avgS = f1((sum(sPerDay) / n).toFixed(1)); const avgAll = all.length ? f1((sum(all.map(pageCount)) / all.length).toFixed(1)) : '0';
+  const done = new Set(dashboardSetoran.filter((z) => ymd(z.t) === ymd(new Date())).map((z) => z.s));
+  const pct = dashboardSantri.length ? Math.round((done.size / dashboardSantri.length) * 100) : 0; const belum = dashboardSantri.length - done.size;
+  const avg = dashboardSetoran.length ? f1((sum(dashboardSetoran.map((z) => z.r)) / dashboardSetoran.length).toFixed(1)) : '0';
+  const todo = [...dashboardSantri].sort((a, b) => done.has(a.id) - done.has(b.id)).slice(0, 7);
+  const ujianBulan = dashboardUjian.filter((x) => x.t.slice(0, 7) === ymd(new Date()).slice(0, 7)).length;
   const go = (k) => { setPage(k); setSide(false); };
   const pickRange = (v) => { setRange(v); setActive(v - 1); };
-  const stats = [[Users, 'Santri', santri.length, role === 'ustadz' ? 'bimbingan' : 'terdaftar'],
+  const stats = [[Users, 'Santri', dashboardSantri.length, role === 'ustadz' ? 'bimbingan' : 'terdaftar'],
     ...(role !== 'ustadz' ? [[UserCheck, "Mustami'/ah", users.length, `${users.filter((u) => u.on).length} akses aktif`]] : []),
-    [Layers, 'Kelompok', new Set(santri.map((s) => s.group || s.k)).size, 'berdasarkan kelompok'], [PenLine, 'Setor hari ini', done.size, `dari ${santri.length} santri`], [GraduationCap, 'Ujian bulan ini', ujianBulan, 'tercatat']];
+    [Layers, 'Kelompok', new Set(dashboardSantri.map((s) => s.group || s.k).filter(Boolean)).size, 'berdasarkan kelompok'], [PenLine, 'Setor hari ini', done.size, `dari ${dashboardSantri.length} santri`], [GraduationCap, 'Ujian bulan ini', ujianBulan, 'tercatat']];
   const tabs = <div className="rtabs">{[7, 30].map((v) => <button key={v} className={range === v ? 'on' : ''} onClick={() => pickRange(v)}>{v} hari</button>)}</div>;
   const sub = (txt) => (all.length ? `Rata-rata ${txt} dalam ${n} hari terakhir` : 'Belum ada setoran di rentang ini');
+  const dashboardGroups = [...new Set(santri.map((student) => student.group || student.k).filter(Boolean))].sort();
   const guide = INFO[role === 'ustadz' ? 'guideU' : 'guideA'];
 
   if (authLoading) return <div className="login-shell"><p className="mu">Memeriksa sesi…</p></div>;
-  if (!auth) return <LoginPage onLogin={signIn} />;
+  if (!auth) return <LoginPage onLogin={signIn} notice={loginNotice} />;
 
   return (
     <div className="app">
@@ -160,8 +199,10 @@ export default function App() {
         <main className="page">
           <div className="ph"><div><h1>{page === 'dash' ? `Selamat datang, ${auth.profile.nama}` : TITLE[page]}</h1>{page === 'dash' && <small>{ROLE_LABEL[role]} · {role === 'ustadz' ? `${santri.length} santri bimbingan` : 'Semua kelompok'}</small>}</div>
             {page === 'dash' && !blocked && <div className="acts"><button className="gb sm" onClick={() => setInfo(INFO.new)}><Sparkles size={15} /> Apa yang baru</button><button className="gb sm" onClick={() => setInfo(guide)}><BookOpen size={15} /> Panduan aplikasi</button></div>}</div>
-          {blocked ? <section className="card pad"><h2>Akses dinonaktifkan</h2><p className="mu">Akun Anda belum diberi akses. Hubungi admin pondok.</p></section> : <>
+          {blocked ? <section className="card pad"><h2>Akses menunggu persetujuan</h2><p className="mu">Akun Mustami'/ah Anda belum diaktifkan. Silakan konfirmasi kepada pihak pondok agar akses dapat dibuka.</p></section> : <>
             {page === 'dash' && <>
+            {role !== 'ustadz' && <div className="card pad bar dash-filters"><label><span>Kelompok</span><select value={dashGroup} onChange={(event) => setDashGroup(event.target.value)}><option value="all">Semua kelompok</option>{dashboardGroups.map((group) => <option key={group} value={group}>{group}</option>)}</select></label>
+              <label><span>Mustami'/ah</span><select value={dashMustami} onChange={(event) => setDashMustami(event.target.value)}><option value="all">Semua Mustami'/ah</option>{users.map((user) => <option key={user.id} value={user.id}>{user.n}</option>)}</select></label></div>}
               <div className="bans">
                 <div className="card ban"><span className="bi"><PenLine size={18} /></span><div><b>{belum > 0 ? `${belum} santri belum setor hari ini` : 'Semua santri sudah setor hari ini'}</b><small>{belum > 0 ? 'Catat setoran sebelum hari berakhir' : 'Tidak ada yang tertinggal'}</small></div><button className="gb sm" onClick={() => { setPre(''); go('setoran'); }}>Isi setoran</button></div>
                 {role !== 'ustadz'
@@ -176,11 +217,11 @@ export default function App() {
                   <section className="card pad"><div className="rh"><div><h2>Rata-rata halaman per setoran</h2><small>{sub(`${avgAll} halaman per setoran`)}</small></div>{tabs}</div>
                     <Bars labels={label} values={avgPg} active={active} onPick={setActive} unit="halaman" /></section>
                   <section className="card pad"><h2>Setoran terbaru</h2><Table head={['Waktu', 'Santri', 'Jenis', 'Juz/Hal', 'Nilai']}
-                    rows={setoran.slice(0, 6).map((z) => [new Date(z.t).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' }), z.nama, <em key="e">{z.j}</em>, `${z.juz} / ${z.h}`, <span className="st" key="s">{stars(z.r)}</span>])} /></section>
+                    rows={dashboardSetoran.slice(0, 6).map((z) => [new Date(z.t).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' }), z.nama, <em key="e">{z.j}</em>, `${z.juz} / ${pageRange(z)}`, <span className="st" key="s">{stars(z.r)}</span>])} /></section>
                 </div>
                 <div className="dcol">
                   <section className="card pad ringc"><svg width="88" height="88" viewBox="0 0 88 88"><circle cx="44" cy="44" r="34" className="rg0" /><circle cx="44" cy="44" r="34" className="rg1" strokeDasharray={`${(circ * pct) / 100} ${circ}`} transform="rotate(-90 44 44)" /><text x="44" y="50" textAnchor="middle" className="rgt">{pct}%</text></svg>
-                    <div><h2>Setoran hari ini</h2><p className="mu">{done.size} dari {santri.length} santri sudah setor</p><p className="mu">Rata-rata nilai {avg} ★</p></div></section>
+                    <div><h2>Setoran hari ini</h2><p className="mu">{done.size} dari {dashboardSantri.length} santri sudah setor</p><p className="mu">Rata-rata nilai {avg} ★</p></div></section>
                   <section className="card pad"><h2>Fokus hari ini</h2><p className="mu">Ketuk nama untuk langsung mengisi setoran.</p>
                     <div className="plist">{todo.map((s) => { const last = setoran.find((z) => z.s === s.id); return <button key={s.id} className="prow" onClick={() => { setPre(s.n); go('setoran'); }}>
                       <span className={`cb ${done.has(s.id) ? 'on' : ''}`}>{done.has(s.id) && <Check size={14} />}</span>
@@ -188,7 +229,7 @@ export default function App() {
                 </div>
               </div>
             </>}
-            {page === 'setoran' && <SetoranPage key={pre} pre={pre} santri={santri} rows={setoran} onAdd={add('setoran', setSetoran, setoran)} />}
+            {page === 'setoran' && <SetoranPage key={pre} pre={pre} santri={santri} rows={setoran} onAdd={add('setoran', setSetoran, setoran)} onUpdate={updateSetoran} onDelete={deleteSetoran} />}
             {page === 'ujian' && <UjianPage santri={santri} rows={ujian} onAdd={add('ujian', setUjian, ujian)} />}
             {page === 'users' && <UsersPage users={users} call={call} reload={reload} />}
             {page === 'data' && <DataPage santri={santri} mustami={users} call={call} reload={reload} />}
@@ -198,7 +239,6 @@ export default function App() {
       </div>
       {info && <div className="ov" onClick={() => setInfo(null)}><div className="card pad modal" onClick={(e) => e.stopPropagation()}><h2>{info[0]}</h2><ul className="ul">{info[1].map((t) => <li key={t}>{t}</li>)}</ul><button className="gb pri" onClick={() => setInfo(null)}>Mengerti</button></div></div>}
       {msg && <div className="toast" role="status">{msg}</div>}
-      <Chat call={call} />
     </div>
   );
 }

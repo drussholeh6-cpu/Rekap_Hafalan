@@ -4,7 +4,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { randomUUID } from 'node:crypto';
 import dotenv from 'dotenv';
-import { ensureUser, handle, U } from './core.js';
+import { ensureSantri, ensureUser, handle, replaceSantri, U } from './core.js';
 import {
   authenticateAccessToken,
   createUstadzAccount,
@@ -16,7 +16,19 @@ import {
   refreshLoginSession,
   setUstadzAccountActive,
 } from './auth.js';
-import { hasSetoranPersistenceSettings, isSetoranPersistenceReady, listPersistedSetoran, persistSetoran } from './persistence.js';
+import {
+  createPersistedSantri,
+  createPersistedSantriBatch,
+  deletePersistedSantri,
+  deletePersistedSetoran,
+  hasSetoranPersistenceSettings,
+  isSetoranPersistenceReady,
+  listPersistedSantri,
+  listPersistedSetoran,
+  persistSetoran,
+  updatePersistedSetoran,
+  updatePersistedSantri,
+} from './persistence.js';
 const app = express();
 app.use(cors(), express.json());
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -115,6 +127,14 @@ app.post('/api/users', async (req, res) => {
   if (!['admin', 'developer'].includes(req.auth.role)) return res.status(403).json({ error: 'Khusus admin.' });
   const nama = typeof req.body?.n === 'string' ? req.body.n.trim() : '';
   if (nama.length < 2 || nama.length > 80) return res.status(400).json({ error: "Nama Mustami'/ah harus 2–80 karakter." });
+  const username = typeof req.body?.username === 'string' ? req.body.username.trim().toLowerCase() : '';
+  if (!/^[a-z0-9._-]{3,40}$/.test(username)) {
+    return res.status(400).json({ error: 'Username harus 3–40 karakter: huruf, angka, titik, garis bawah, atau tanda hubung.' });
+  }
+  const password = req.body?.password;
+  if (typeof password !== 'string' || password.length < 8) {
+    return res.status(400).json({ error: "Password Mustami'/ah minimal 8 karakter." });
+  }
 
   const existing = U.find((user) => user.n.trim().toLowerCase() === nama.toLowerCase());
   const appUserId = existing?.id || `u-${randomUUID()}`;
@@ -129,7 +149,7 @@ app.post('/api/users', async (req, res) => {
   }
 
   try {
-    const profile = await createUstadzAccount({ nama, password: req.body?.password, appUserId });
+    const profile = await createUstadzAccount({ nama, username, password, appUserId });
     const user = ensureUser({
       id: appUserId,
       n: profile.nama,
@@ -170,61 +190,122 @@ app.delete('/api/users/:id', async (req, res) => {
   }
 });
 
-app.post('/api/chat', async (req, res) => {
-  const { messages } = req.body || {};
-  if (!Array.isArray(messages) || messages.length < 1 || messages.length > 12) {
-    return res.status(400).json({ error: 'Percakapan tidak valid. Kirim maksimal 12 pesan.' });
+app.get('/api/santri', async (req, res, next) => {
+  if (!hasSetoranPersistenceSettings()) return next();
+  if (!isSetoranPersistenceReady()) {
+    return res.status(503).json({ error: 'Lengkapi SUPABASE_URL dan SUPABASE_SERVICE_ROLE_KEY di konfigurasi server.' });
   }
-  const contents = messages.map((message) => {
-    if (!message || !['user', 'model'].includes(message.role) || typeof message.text !== 'string') return null;
-    const text = message.text.trim();
-    return text && text.length <= 4000 ? { role: message.role, parts: [{ text }] } : null;
-  });
-  if (contents.some((message) => !message) || contents[contents.length - 1].role !== 'user') {
-    return res.status(400).json({ error: 'Pesan kosong atau format percakapan tidak valid.' });
-  }
-
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey || apiKey === 'PASTE_API_KEY_DARI_GOOGLE_AI_STUDIO') {
-    return res.status(503).json({ error: 'Gemini belum dikonfigurasi. Tempel API key di GEMINI_API_KEY pada file .env.' });
-  }
-
-  const model = process.env.GEMINI_MODEL || 'gemini-4-hydrogen';
-  let response;
   try {
-    response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: "Kamu adalah asisten berbahasa Indonesia untuk HafalanKu. Bantu pengguna memakai fitur setoran, ujian, santri, pengguna, dan import spreadsheet. Jawab sopan, ringkas dalam 1–3 kalimat, dan jangan mengaku dapat melihat atau mengubah data aplikasi. Untuk pertanyaan agama di luar penggunaan aplikasi, jangan mengarang fatwa; arahkan pengguna kepada Mustami'/ah atau ahli tepercaya." }],
-        },
-        contents,
-        generationConfig: {
-          maxOutputTokens: 450,
-          thinkingConfig: { thinkingLevel: 'LOW' },
-        },
-      }),
-    });
+    replaceSantri(await listPersistedSantri());
+    const result = handle('GET', '/santri', {}, req.auth);
+    return res.status(result.status).json(result.body);
   } catch (error) {
-    console.error('Gagal menghubungi Gemini:', error);
-    return res.status(502).json({ error: 'Tidak dapat terhubung ke Gemini. Periksa koneksi server lalu coba lagi.' });
+    console.error('Gagal mengambil daftar santri:', error);
+    return res.status(502).json({ error: 'Gagal mengambil daftar santri dari Supabase.' });
   }
+});
 
-  let result;
+app.post('/api/santri', async (req, res, next) => {
+  if (!['admin', 'developer'].includes(req.auth.role)) return res.status(403).json({ error: 'Khusus admin.' });
+  if (!hasSetoranPersistenceSettings()) return next();
+  if (!isSetoranPersistenceReady()) {
+    return res.status(503).json({ error: 'Lengkapi SUPABASE_URL dan SUPABASE_SERVICE_ROLE_KEY di konfigurasi server.' });
+  }
+  const name = typeof req.body?.n === 'string' ? req.body.n.trim() : '';
+  if (name.length < 2 || name.length > 80) return res.status(400).json({ error: 'Nama santri harus 2–80 karakter.' });
+  if (!['Laki-laki', 'Perempuan'].includes(req.body?.gender)) return res.status(400).json({ error: 'Pilih jenis kelamin santri.' });
+  const teacher = U.find((user) => user.id === req.body?.u);
+  if (!teacher) return res.status(400).json({ error: "Pilih Mustami'/ah yang terdaftar." });
   try {
-    result = await response.json();
-  } catch {
-    return res.status(502).json({ error: 'Gemini mengirim respons yang tidak dapat dibaca.' });
+    const student = await createPersistedSantri({
+      n: name,
+      group: typeof req.body?.group === 'string' ? req.body.group.trim() : '',
+      gender: req.body.gender,
+      u: teacher.id,
+    });
+    ensureSantri(student);
+    return res.status(201).json(student);
+  } catch (error) {
+    console.error('Gagal menambahkan santri:', error);
+    return res.status(502).json({ error: 'Gagal menyimpan santri ke Supabase.' });
   }
-  if (!response.ok) {
-    console.error(`Gemini mengembalikan status ${response.status}.`);
-    return res.status(502).json({ error: 'Gemini menolak permintaan. Periksa API key, nama model, dan kuota di Google AI Studio.' });
-  }
+});
 
-  const reply = result.candidates?.[0]?.content?.parts?.map((part) => part.text || '').join('').trim();
-  if (!reply) return res.status(502).json({ error: 'Gemini belum memberikan jawaban. Coba ubah pertanyaan.' });
-  return res.json({ reply });
+app.post('/api/santri/import', async (req, res, next) => {
+  if (!['admin', 'developer'].includes(req.auth.role)) return res.status(403).json({ error: 'Khusus admin.' });
+  if (!hasSetoranPersistenceSettings()) return next();
+  if (!isSetoranPersistenceReady()) {
+    return res.status(503).json({ error: 'Lengkapi SUPABASE_URL dan SUPABASE_SERVICE_ROLE_KEY di konfigurasi server.' });
+  }
+  if (!Array.isArray(req.body?.rows) || !req.body.rows.length) return res.status(400).json({ error: 'Pilih data santri yang valid untuk diimpor.' });
+  const students = [];
+  for (const row of req.body.rows) {
+    const name = typeof row?.n === 'string' ? row.n.trim() : '';
+    const gender = row?.gender;
+    const teacherName = typeof row?.mustami === 'string' ? row.mustami.trim().toLowerCase() : '';
+    const teacher = U.find((user) => user.id === row?.u || user.e?.toLowerCase() === teacherName || user.n.toLowerCase() === teacherName);
+    if (name.length < 2 || name.length > 80 || !['Laki-laki', 'Perempuan'].includes(gender) || !teacher) {
+      return res.status(400).json({ error: 'Data import tidak valid. Periksa nama, jenis kelamin, dan Mustami’/ah.' });
+    }
+    students.push({
+      n: name,
+      group: typeof row.group === 'string' ? row.group.trim() : '',
+      gender,
+      u: teacher.id,
+    });
+  }
+  try {
+    const created = await createPersistedSantriBatch(students);
+    replaceSantri(await listPersistedSantri());
+    return res.json({ inserted: created.length });
+  } catch (error) {
+    console.error('Gagal mengimpor santri:', error);
+    return res.status(502).json({ error: 'Gagal menyimpan data import santri ke Supabase.' });
+  }
+});
+
+app.delete('/api/santri/:id', async (req, res, next) => {
+  if (!['admin', 'developer'].includes(req.auth.role)) return res.status(403).json({ error: 'Khusus admin.' });
+  if (!hasSetoranPersistenceSettings()) return next();
+  if (!isSetoranPersistenceReady()) {
+    return res.status(503).json({ error: 'Lengkapi SUPABASE_URL dan SUPABASE_SERVICE_ROLE_KEY di konfigurasi server.' });
+  }
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ error: 'ID santri tidak valid.' });
+  try {
+    const deleted = await deletePersistedSantri(id);
+    if (!deleted) return res.status(404).json({ error: 'Santri tidak ditemukan.' });
+    replaceSantri(await listPersistedSantri());
+    return res.json({ ok: true });
+  } catch (error) {
+    if (error.status === 409 || error.code === '23503') {
+      return res.status(409).json({ error: 'Santri memiliki riwayat setoran atau ujian. Riwayat harus tetap aman.' });
+    }
+    console.error('Gagal menghapus santri:', error);
+    return res.status(502).json({ error: 'Gagal menghapus santri dari Supabase.' });
+  }
+});
+
+app.patch('/api/santri/:id', async (req, res, next) => {
+  if (!['admin', 'developer'].includes(req.auth.role)) return res.status(403).json({ error: 'Khusus admin.' });
+  if (!hasSetoranPersistenceSettings()) return next();
+  if (!isSetoranPersistenceReady()) {
+    return res.status(503).json({ error: 'Lengkapi SUPABASE_URL dan SUPABASE_SERVICE_ROLE_KEY di konfigurasi server.' });
+  }
+  const id = Number(req.params.id);
+  const teacherId = req.body?.u || null;
+  if (!Number.isSafeInteger(id) || id < 1 || (teacherId && !U.some((user) => user.id === teacherId))) {
+    return res.status(400).json({ error: "ID santri atau Mustami'/ah tidak valid." });
+  }
+  try {
+    const updated = await updatePersistedSantri(id, teacherId);
+    if (!updated) return res.status(404).json({ error: 'Santri tidak ditemukan.' });
+    ensureSantri(updated);
+    return res.json(updated);
+  } catch (error) {
+    console.error('Gagal mengubah pembimbing santri:', error);
+    return res.status(502).json({ error: "Gagal mengubah Mustami'/ah santri di Supabase." });
+  }
 });
 
 app.get('/api/setoran', async (req, res, next) => {
@@ -233,6 +314,7 @@ app.get('/api/setoran', async (req, res, next) => {
     return res.status(503).json({ error: 'Lengkapi SUPABASE_URL dan SUPABASE_SERVICE_ROLE_KEY di konfigurasi server.' });
   }
   try {
+    replaceSantri(await listPersistedSantri());
     const rows = await listPersistedSetoran();
     if (req.auth.role === 'ustadz') {
       const santriResult = handle('GET', '/santri', {}, req.auth);
@@ -253,15 +335,24 @@ app.post('/api/setoran', async (req, res, next) => {
     return res.status(503).json({ error: 'Lengkapi SUPABASE_URL dan SUPABASE_SERVICE_ROLE_KEY di konfigurasi server.' });
   }
 
-  const santriResult = handle('GET', '/santri', {}, req.auth);
-  if (santriResult.status !== 200) return res.status(santriResult.status).json(santriResult.body);
+  let syncedSantri;
+  try {
+    replaceSantri(await listPersistedSantri());
+    syncedSantri = handle('GET', '/santri', {}, req.auth);
+  } catch (error) {
+    console.error('Gagal memuat santri sebelum menyimpan setoran:', error);
+    return res.status(502).json({ error: 'Gagal memuat data santri dari Supabase.' });
+  }
+  if (syncedSantri.status !== 200) return res.status(syncedSantri.status).json(syncedSantri.body);
 
   const body = req.body || {};
-  const student = santriResult.body.find((item) => item.id === Number(body.s));
+  const student = syncedSantri.body.find((item) => item.id === Number(body.s));
   if (!student) return res.status(403).json({ error: 'Santri bukan bagian dari bimbingan Anda.' });
+  const lastPage = body.h_akhir == null ? Number(body.h) : Number(body.h_akhir);
   if (!['Ziyadah', 'Murajaah'].includes(body.j)
     || !Number.isInteger(Number(body.juz)) || Number(body.juz) < 1 || Number(body.juz) > 30
     || !Number.isInteger(Number(body.h)) || Number(body.h) < 1 || Number(body.h) > 20
+    || !Number.isInteger(lastPage) || lastPage < Number(body.h) || lastPage > 20
     || !Number.isInteger(Number(body.r)) || Number(body.r) < 1 || Number(body.r) > 5
     || (body.c != null && typeof body.c !== 'string')) {
     return res.status(400).json({ error: 'Data setoran tidak valid.' });
@@ -274,6 +365,7 @@ app.post('/api/setoran', async (req, res, next) => {
     j: body.j,
     juz: Number(body.juz),
     h: Number(body.h),
+    h_akhir: lastPage,
     r: Number(body.r),
     c: body.c || '',
     nama: student.n,
@@ -283,6 +375,68 @@ app.post('/api/setoran', async (req, res, next) => {
   } catch (error) {
     console.error('Gagal menyimpan setoran ke Supabase:', error);
     return res.status(502).json({ error: 'Gagal menyimpan setoran ke Supabase. Periksa konfigurasi dan jalankan SQL schema.' });
+  }
+});
+
+app.patch('/api/setoran/:id', async (req, res, next) => {
+  if (!hasSetoranPersistenceSettings()) return next();
+  if (!isSetoranPersistenceReady()) {
+    return res.status(503).json({ error: 'Lengkapi SUPABASE_URL dan SUPABASE_SERVICE_ROLE_KEY di konfigurasi server.' });
+  }
+  const id = req.params.id;
+  const body = req.body || {};
+  const lastPage = body.h_akhir == null ? Number(body.h) : Number(body.h_akhir);
+  if (!['Ziyadah', 'Murajaah'].includes(body.j)
+    || !Number.isInteger(Number(body.juz)) || Number(body.juz) < 1 || Number(body.juz) > 30
+    || !Number.isInteger(Number(body.h)) || Number(body.h) < 1 || Number(body.h) > 20
+    || !Number.isInteger(lastPage) || lastPage < Number(body.h) || lastPage > 20
+    || !Number.isInteger(Number(body.r)) || Number(body.r) < 1 || Number(body.r) > 5
+    || (body.c != null && typeof body.c !== 'string')) {
+    return res.status(400).json({ error: 'Data setoran tidak valid.' });
+  }
+  try {
+    replaceSantri(await listPersistedSantri());
+    const availableStudents = handle('GET', '/santri', {}, req.auth).body;
+    const student = availableStudents.find((item) => item.id === Number(body.s));
+    if (!student) return res.status(403).json({ error: 'Santri bukan bagian dari bimbingan Anda.' });
+    const existing = (await listPersistedSetoran()).find((row) => row.id === id);
+    if (!existing) return res.status(404).json({ error: 'Setoran tidak ditemukan.' });
+    if (req.auth.role === 'ustadz' && !availableStudents.some((item) => item.id === existing.s)) {
+      return res.status(404).json({ error: 'Setoran tidak ditemukan.' });
+    }
+    const updated = await updatePersistedSetoran(id, {
+      j: body.j,
+      juz: Number(body.juz),
+      h: Number(body.h),
+      h_akhir: lastPage,
+      r: Number(body.r),
+      c: body.c || '',
+    }, student);
+    return updated ? res.json(updated) : res.status(404).json({ error: 'Setoran tidak ditemukan.' });
+  } catch (error) {
+    console.error('Gagal mengubah setoran:', error);
+    return res.status(502).json({ error: 'Gagal mengubah setoran di Supabase.' });
+  }
+});
+
+app.delete('/api/setoran/:id', async (req, res, next) => {
+  if (!hasSetoranPersistenceSettings()) return next();
+  if (!isSetoranPersistenceReady()) {
+    return res.status(503).json({ error: 'Lengkapi SUPABASE_URL dan SUPABASE_SERVICE_ROLE_KEY di konfigurasi server.' });
+  }
+  try {
+    replaceSantri(await listPersistedSantri());
+    const ownedIds = new Set(handle('GET', '/santri', {}, req.auth).body.map((student) => student.id));
+    const rows = await listPersistedSetoran();
+    const existing = rows.find((row) => row.id === req.params.id);
+    if (!existing || (req.auth.role === 'ustadz' && !ownedIds.has(existing.s))) {
+      return res.status(404).json({ error: 'Setoran tidak ditemukan.' });
+    }
+    const deleted = await deletePersistedSetoran(req.params.id);
+    return deleted ? res.json({ ok: true }) : res.status(404).json({ error: 'Setoran tidak ditemukan.' });
+  } catch (error) {
+    console.error('Gagal menghapus setoran:', error);
+    return res.status(502).json({ error: 'Gagal menghapus setoran dari Supabase.' });
   }
 });
 

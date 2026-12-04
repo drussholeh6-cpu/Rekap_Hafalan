@@ -1,5 +1,5 @@
-import { useState, useEffect, useRef } from 'react';
-import { Sparkles, Send, Search, Trash2, Plus, X, Clock, LogIn, ShieldCheck, Eye, EyeOff, Download, Upload } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { Search, Trash2, Plus, X, Clock, LogIn, ShieldCheck, Eye, EyeOff, Download, Upload } from 'lucide-react';
 
 const LBL = { 1: 'Perlu bimbingan', 2: 'Kurang lancar', 3: 'Cukup lancar', 4: 'Lancar', 5: 'Sangat lancar / Mutqin' };
 export const stars = (n) => '★'.repeat(n) + '☆'.repeat(5 - n);
@@ -86,35 +86,81 @@ function ImportDialog({ title, onClose, busy, children }) {
 export function Stars({ value, onChange }) {
   return <div className="stars">{[1, 2, 3, 4, 5].map((i) => <button type="button" key={i} className={i <= value ? 'on' : ''} onClick={() => onChange(i)}>★</button>)}</div>;
 }
-const Seg = ({ opts, value, onChange }) => <div className="seg">{opts.map((o) => <button type="button" key={o} className={value === o ? 'on' : ''} onClick={() => onChange(o)}>{o}</button>)}</div>;
+const pageRange = (row) => row.h_akhir != null && row.h_akhir !== row.h ? `${row.h}-${row.h_akhir}` : String(row.h);
 
 function useNow() { const [n, setN] = useState(new Date()); useEffect(() => { const i = setInterval(() => setN(new Date()), 20000); return () => clearInterval(i); }, []); return n; }
-export function SetoranPage({ santri, rows, onAdd, pre }) {
-  const [f, setF] = useState({ s: pre || '', j: 'Ziyadah', juz: 30, h: 1, r: 5, c: '' });
+function StudentPicker({ santri, value, onChange }) {
+  const selected = santri.find((student) => String(student.id) === String(value));
+  const [query, setQuery] = useState(selected?.n || '');
+  const [open, setOpen] = useState(false);
+  useEffect(() => { setQuery(selected?.n || ''); }, [selected?.id, selected?.n]);
+  const matches = santri.filter((student) => `${student.n} ${student.group || student.k || ''}`.toLowerCase().includes(query.trim().toLowerCase()));
+  return <div className="student-picker">
+    <input role="combobox" aria-expanded={open} aria-controls="student-options" aria-autocomplete="list" placeholder="Cari nama atau kelompok…" value={query}
+      onFocus={() => setOpen(true)} onChange={(event) => { setQuery(event.target.value); onChange(''); setOpen(true); }}
+      onBlur={() => setTimeout(() => setOpen(false), 120)} />
+    {open && <div className="student-options" id="student-options" role="listbox">
+      {matches.length ? matches.slice(0, 100).map((student) => <button type="button" role="option" aria-selected={String(student.id) === String(value)} key={student.id}
+        onMouseDown={(event) => event.preventDefault()} onClick={() => { onChange(String(student.id)); setQuery(student.n); setOpen(false); }}>
+        <b>{student.n}</b><small>{student.group || student.k ? `Kelompok ${student.group || student.k}` : 'Belum ada kelompok'}</small>
+      </button>) : <p className="student-empty">Santri tidak ditemukan</p>}
+    </div>}
+  </div>;
+}
+export function SetoranPage({ santri, rows, onAdd, onUpdate, onDelete, pre }) {
+  const presetStudent = santri.find((student) => student.n.toLowerCase() === String(pre || '').toLowerCase());
+  const [f, setF] = useState({ s: presetStudent ? String(presetStudent.id) : '', j: 'Ziyadah', juz: 30, h: 1, h_akhir: 1, r: 5, c: '' });
+  const [editing, setEditing] = useState(null);
+  const [page, setPage] = useState(1);
   const [busy, setBusy] = useState(false); const now = useNow();
-  const set = (k) => (v) => setF({ ...f, [k]: v });
+  const pageSize = 15;
+  const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
+  useEffect(() => { setPage((current) => Math.min(current, pageCount)); }, [pageCount]);
+  const pageRows = rows.slice((page - 1) * pageSize, page * pageSize);
+  const set = (k) => (v) => setF((current) => ({ ...current, [k]: v }));
   const submit = async () => {
-    const s = santri.find((x) => x.n.toLowerCase() === f.s.trim().toLowerCase());
+    const s = santri.find((x) => String(x.id) === String(f.s));
     if (!s) return window.toast('Pilih santri dari daftar');
+    if (f.h_akhir < f.h) return window.toast('Halaman sampai tidak boleh lebih kecil dari halaman mulai');
     setBusy(true);
-    const saved = await onAdd({ ...f, s: s.id });
+    const saved = editing
+      ? await onUpdate(editing, { ...f, s: s.id })
+      : await onAdd({ ...f, s: s.id });
     setBusy(false);
     if (!saved) return;
-    window.toast(saved.appsScriptSynced === false ? 'Tersimpan di Supabase; Google Sheets disinkronkan otomatis' : 'Setoran tersimpan');
-    setF({ ...f, s: '', c: '' });
+    window.toast(editing ? 'Perubahan setoran tersimpan' : saved.appsScriptSynced === false ? 'Tersimpan di Supabase; Google Sheets disinkronkan otomatis' : 'Setoran tersimpan');
+    setEditing(null);
+    setF((current) => ({ ...current, s: '', c: '' }));
+  };
+  const edit = (row) => {
+    setEditing(row.id);
+    setF({ s: String(row.s), j: row.j, juz: row.juz, h: row.h, h_akhir: row.h_akhir ?? row.h, r: row.r, c: row.c || '' });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+  const remove = async (row) => {
+    if (!window.confirm(`Hapus setoran ${row.nama} tanggal ${new Date(row.t).toLocaleDateString('id-ID')}?`)) return;
+    await onDelete(row.id);
   };
   return (<>
-    <div className="card pad"><h2>Input Setoran</h2>
-      <label>Santri (ketik untuk cari)</label><input list="sl" value={f.s} onChange={(e) => set('s')(e.target.value)} /><datalist id="sl">{santri.map((s) => <option key={s.id} value={s.n} />)}</datalist>
+    <div className="card pad"><h2>{editing ? 'Edit Setoran' : 'Input Setoran'}</h2>
+      <label>Santri</label><StudentPicker santri={santri} value={f.s} onChange={set('s')} />
       <label>Waktu & tanggal</label><div className="auto"><Clock size={16} /><b>{now.toLocaleString('id-ID', { dateStyle: 'full', timeStyle: 'short' })}</b><small>Otomatis, tidak bisa diubah</small></div>
-      <label>Jenis setoran</label><Seg opts={['Ziyadah', 'Murajaah']} value={f.j} onChange={set('j')} />
+      <label>Jenis setoran</label><select value={f.j} onChange={(e) => set('j')(e.target.value)}><option>Ziyadah</option><option>Murajaah</option></select>
       <div className="two"><div><label>Juz</label><select value={f.juz} onChange={(e) => set('juz')(+e.target.value)}>{range(1, 30).map((n) => <option key={n}>{n}</option>)}</select></div>
-        <div><label>Halaman</label><select value={f.h} onChange={(e) => set('h')(+e.target.value)}>{range(1, 20).map((n) => <option key={n}>{n}</option>)}</select></div></div>
+        <div><label>Halaman mulai</label><select value={f.h} onChange={(e) => {
+          const h = +e.target.value;
+          setF({ ...f, h, h_akhir: Math.max(h, f.h_akhir) });
+        }}>{range(1, 20).map((n) => <option key={n}>{n}</option>)}</select></div></div>
+      <label>Halaman sampai</label><select value={f.h_akhir} onChange={(e) => set('h_akhir')(+e.target.value)}>{range(f.h, 20).map((n) => <option key={n}>{n}</option>)}</select>
       <label>Penilaian: <b>{LBL[f.r]}</b></label><Stars value={f.r} onChange={set('r')} />
       <label>Catatan (opsional)</label><input value={f.c} onChange={(e) => set('c')(e.target.value)} />
-      <button className="gb pri" disabled={busy} onClick={submit}>{busy ? 'Menyimpan…' : 'Simpan Setoran'}</button></div>
-    <div className="card pad"><h2>Riwayat Setoran</h2><Table head={['Waktu', 'Santri', 'Jenis', 'Juz/Hal', 'Nilai']}
-      rows={rows.slice(0, 15).map((z) => [new Date(z.t).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' }), z.nama, <em key="e">{z.j}</em>, `${z.juz} / ${z.h}`, <span className="st" key="s">{stars(z.r)}</span>])} /></div>
+      <button className="gb pri" disabled={busy} onClick={submit}>{busy ? 'Menyimpan…' : editing ? 'Simpan Perubahan' : 'Simpan Setoran'}</button>
+      {editing && <button className="gb cancel-edit" disabled={busy} onClick={() => { setEditing(null); setF((current) => ({ ...current, s: '', c: '' })); }}>Batal edit</button>}</div>
+    <div className="card pad"><h2>Riwayat Setoran</h2><Table head={['Waktu', 'Santri', 'Jenis', 'Juz/Hal', 'Nilai', 'Aksi']}
+      rows={pageRows.map((z) => [new Date(z.t).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' }), z.nama, <em key="e">{z.j}</em>, `${z.juz} / ${pageRange(z)}`, <span className="st" key="s">{stars(z.r)}</span>,
+        <span className="acts" key="actions"><button type="button" className="gb sm" onClick={() => edit(z)}>Edit</button><button type="button" className="gb sm danger" onClick={() => remove(z)}>Hapus</button></span>])} />
+      <div className="pagination"><small>{rows.length ? `${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, rows.length)} dari ${rows.length} setoran` : 'Belum ada setoran'}</small>
+        <div><button type="button" className="gb sm" disabled={page <= 1} onClick={() => setPage((current) => current - 1)}>Sebelumnya</button><span>Halaman {page} dari {pageCount}</span><button type="button" className="gb sm" disabled={page >= pageCount} onClick={() => setPage((current) => current + 1)}>Berikutnya</button></div></div></div>
   </>);
 }
 
@@ -123,7 +169,7 @@ export function UjianPage({ santri, rows, onAdd }) {
   const set = (k) => (v) => setF({ ...f, [k]: v });
   return (<>
     <div className="card pad"><h2>Ujian Hafalan</h2>
-      <div className="two"><div><label>Santri</label><select value={f.s} onChange={(e) => set('s')(e.target.value)}><option value="">Pilih…</option>{santri.map((s) => <option key={s.id} value={s.id}>{s.n}</option>)}</select></div>
+      <div className="two"><div><label>Santri</label><StudentPicker santri={santri} value={f.s} onChange={set('s')} /></div>
         <div><label>Tanggal ujian</label><input type="date" value={f.t} onChange={(e) => set('t')(e.target.value)} /></div>
         <div><label>Jenis</label><select value={f.jn} onChange={(e) => set('jn')(e.target.value)}><option>Tasmi'</option><option>Ujian Kenaikan Juz</option><option>Ujian Akhir</option></select></div>
         <div><label>Juz</label><select value={f.juz} onChange={(e) => set('juz')(+e.target.value)}>{range(1, 30).map((n) => <option key={n}>{n}</option>)}</select></div></div>
@@ -136,10 +182,39 @@ export function UjianPage({ santri, rows, onAdd }) {
 }
 
 export function DataPage({ santri, mustami, call, reload }) {
+  const [manualOpen, setManualOpen] = useState(false);
+  const [manual, setManual] = useState({ n: '', group: '', gender: '', u: '' });
+  const [manualBusy, setManualBusy] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [preview, setPreview] = useState([]);
   const [importError, setImportError] = useState('');
   const [saving, setSaving] = useState(false);
+  const saveManual = async () => {
+    if (manual.n.trim().length < 2) return window.toast('Nama santri minimal 2 karakter');
+    if (!manual.gender || !manual.u) return window.toast("Pilih jenis kelamin dan Mustami'/ah");
+    setManualBusy(true);
+    try {
+      await call('/api/santri', { method: 'POST', body: JSON.stringify({ ...manual, n: manual.n.trim(), group: manual.group.trim() }) });
+      await reload();
+      setManual({ n: '', group: '', gender: '', u: '' });
+      setManualOpen(false);
+      window.toast('Santri berhasil ditambahkan');
+    } catch (error) {
+      window.toast(error.message || 'Gagal menambahkan santri');
+    } finally {
+      setManualBusy(false);
+    }
+  };
+  const deleteStudent = async (student) => {
+    if (!window.confirm(`Hapus peserta ${student.n}? Santri yang memiliki riwayat setoran/ujian tidak dapat dihapus.`)) return;
+    try {
+      await call(`/api/santri/${student.id}`, { method: 'DELETE' });
+      await reload();
+      window.toast('Santri berhasil dihapus');
+    } catch (error) {
+      window.toast(error.message || 'Gagal menghapus santri');
+    }
+  };
   const readFile = async (event) => {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -217,9 +292,22 @@ export function DataPage({ santri, mustami, call, reload }) {
   };
   return (<>
     <div className="card pad bar"><div className="import-page-heading"><h2>Data Santri</h2><small>Kelola daftar peserta dan pembagian kelompok.</small></div>
+      <button type="button" className="gb" onClick={() => setManualOpen(true)}><Plus size={15} /> Tambah Santri Manual</button>
       <button type="button" className="gb pri" onClick={() => { setImportError(''); setPreview([]); setImportOpen(true); }}><Upload size={15} /> Import Santri dari Excel</button></div>
-    <div className="card pad"><h2>Mapping Santri ke Mustami'/ah</h2><Table head={['Santri', 'Kelompok', 'Jenis Kelamin', "Mustami'/ah"]}
-      rows={santri.map((s) => [s.n, s.group || s.k || '', s.gender || 'Belum diisi', <select key={s.id} value={s.u || ''} onChange={(e) => call(`/api/santri/${s.id}`, { method: 'PATCH', body: JSON.stringify({ u: e.target.value }) }).then(reload)}><option value="">Belum ada</option>{mustami.map((u) => <option key={u.id} value={u.id}>{u.n}{u.on ? '' : ' (nonaktif)'}</option>)}</select>])} /></div>
+    <div className="card pad"><h2>Mapping Santri ke Mustami'/ah</h2><Table head={['Santri', 'Kelompok', 'Jenis Kelamin', "Mustami'/ah", 'Aksi']}
+      rows={santri.map((s) => [s.n, s.group || s.k || '', s.gender || 'Belum diisi', <select key={`teacher-${s.id}`} value={s.u || ''} onChange={async (event) => {
+        try { await call(`/api/santri/${s.id}`, { method: 'PATCH', body: JSON.stringify({ u: event.target.value }) }); await reload(); }
+        catch (error) { window.toast(error.message || "Gagal mengubah Mustami'/ah"); }
+      }}><option value="">Belum ada</option>{mustami.map((u) => <option key={u.id} value={u.id}>{u.n}{u.on ? '' : ' (nonaktif)'}</option>)}</select>,
+        <button type="button" key={`delete-${s.id}`} className="gb sm danger" onClick={() => deleteStudent(s)}>Hapus</button>])} /></div>
+    {manualOpen && <div className="ov" onClick={() => { if (!manualBusy) setManualOpen(false); }}><section className="card pad modal" role="dialog" aria-modal="true" aria-label="Tambah santri manual" onClick={(event) => event.stopPropagation()}>
+      <h2>Tambah Santri Manual</h2>
+      <label>Nama santri</label><input autoFocus value={manual.n} onChange={(event) => setManual({ ...manual, n: event.target.value })} />
+      <label>Kelompok</label><input placeholder="Contoh: 7A" value={manual.group} onChange={(event) => setManual({ ...manual, group: event.target.value })} />
+      <label>Jenis kelamin</label><select value={manual.gender} onChange={(event) => setManual({ ...manual, gender: event.target.value })}><option value="">Pilih…</option><option>Laki-laki</option><option>Perempuan</option></select>
+      <label>Mustami'/ah pembimbing</label><select value={manual.u} onChange={(event) => setManual({ ...manual, u: event.target.value })}><option value="">Pilih…</option>{mustami.map((user) => <option key={user.id} value={user.id}>{user.n}{user.on ? '' : ' (nonaktif)'}</option>)}</select>
+      <div className="import-footer"><button type="button" className="gb" disabled={manualBusy} onClick={() => setManualOpen(false)}>Batal</button><button type="button" className="gb pri" disabled={manualBusy} onClick={saveManual}>{manualBusy ? 'Menyimpan…' : 'Simpan Santri'}</button></div>
+    </section></div>}
     {importOpen && <ImportDialog title="Import Santri dari Excel" busy={saving} onClose={() => setImportOpen(false)}>
       <p className="mu">Gunakan template Excel, lalu periksa nama, kelompok, jenis kelamin, dan Mustami'/ah sebelum menyimpan.</p>
       <div className="import-actions"><button type="button" className="gb" disabled={saving} onClick={downloadTemplate}><Download size={15} /> Unduh template Excel</button>
@@ -244,48 +332,13 @@ export function Table({ head, rows }) {
     {rows.length ? rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c}</td>)}</tr>) : <tr><td colSpan={head.length}>Belum ada data</td></tr>}</tbody></table></div>;
 }
 
-export function Chat({ call }) {
-  const [open, setOpen] = useState(false); const [q, setQ] = useState(''); const [busy, setBusy] = useState(false);
-  const [m, setM] = useState([{ b: 1, t: 'Halo! Saya Gemini, asisten HafalanKu. Mau tanya apa?' }]);
-  const messagesRef = useRef(null);
-  useEffect(() => {
-    if (messagesRef.current) messagesRef.current.scrollTop = messagesRef.current.scrollHeight;
-  }, [m, open]);
-  const ask = async (value) => {
-    const text = value.trim();
-    if (!text || busy) return;
-    const history = [...m.filter((x) => x.role === 'user' || x.role === 'model').slice(-6).map(({ role, t }) => ({ role, text: t })), { role: 'user', text }];
-    setM((p) => [...p, { b: 0, role: 'user', t: text }, { b: 1, role: 'typing', t: '' }]); setQ(''); setBusy(true);
-    try {
-      const result = await call('/api/chat', { method: 'POST', body: JSON.stringify({ messages: history }) });
-      setM((p) => [...p.slice(0, -1), { b: 1, role: 'model', t: result.reply }]);
-    } catch (error) {
-      setM((p) => [...p.slice(0, -1), { b: 1, role: 'error', t: error.message || 'Terjadi kesalahan saat menghubungi Gemini.' }]);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <div className="ai">
-      {open && <div className="aip">
-        <div className="aih"><span className="spk"><Sparkles size={18} /></span><div><b>Tanya AI</b><small>Didukung Gemini</small></div><button className="gb ic sm" aria-label="Tutup" onClick={() => setOpen(false)}><X size={15} /></button></div>
-        <div className="msgs" ref={messagesRef} aria-live="polite">{m.map((x, i) => x.role === 'typing'
-          ? <p key={i} className="b typing" role="status"><span>Gemini sedang mengetik</span><span className="typing-dots"><i /><i /><i /></span></p>
-          : <p key={i} className={`${x.b ? 'b' : 'u'}${x.role === 'error' ? ' err' : ''}`}>{x.t}</p>)}</div>
-        <div className="chips">{['Cara input setoran?', "Cara memberi akses Mustami'/ah?", 'Cara import santri?'].map((c) => <button key={c} className="gb sm" disabled={busy} onClick={() => ask(c)}>{c}</button>)}</div>
-        <div className="cin"><input value={q} disabled={busy} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && ask(q)} placeholder={busy ? 'Gemini sedang mengetik…' : 'Tulis pertanyaan…'} /><button className="gb pri ic" aria-label="Kirim" disabled={busy} onClick={() => ask(q)}>{busy ? '…' : <Send size={15} />}</button></div>
-      </div>}
-      <button className="gb aib" onClick={() => setOpen(!open)}><span className="spk"><Sparkles size={16} /></span> Tanya AI</button>
-    </div>
-  );
-}
-
-export function LoginPage({ onLogin }) {
+export function LoginPage({ onLogin, notice }) {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  useEffect(() => { if (notice) setError(notice); }, [notice]);
   const submit = async (event) => {
     event.preventDefault();
     setBusy(true); setError('');
@@ -326,9 +379,12 @@ export function UsersPage({ users, call, reload }) {
   const [importError, setImportError] = useState(''); const [importBusy, setImportBusy] = useState(false);
   const rows = users.filter((u) => (`${u.n} ${u.username || ''}`).toLowerCase().includes(q.toLowerCase()) && (fl === 'all' || (fl === 'on') === u.on));
   const save = async () => {
-    if (!ed.n.trim() || ed.password.length < 8) return window.toast('Isi nama dan password minimal 8 karakter');
+    const username = ed.username.trim().toLowerCase();
+    if (ed.n.trim().length < 2) return window.toast('Isi nama lengkap Mustami’/ah');
+    if (!/^[a-z0-9._-]{3,40}$/.test(username)) return window.toast('Username 3–40 karakter: huruf, angka, titik, garis bawah, atau tanda hubung');
+    if (ed.password.length < 8) return window.toast('Password minimal 8 karakter');
     try {
-      await call('/api/users', { method: 'POST', body: JSON.stringify({ n: ed.n.trim(), password: ed.password }) });
+      await call('/api/users', { method: 'POST', body: JSON.stringify({ n: ed.n.trim(), username, password: ed.password }) });
       setEd(null); reload(); window.toast("Akun Mustami'/ah berhasil dibuat");
     } catch (e) { window.toast(e.message || 'Gagal membuat akun'); }
   };
@@ -350,24 +406,32 @@ export function UsersPage({ users, call, reload }) {
     setImportPreview([]);
     setImportError('');
     try {
-      const fileRows = await readExcelRows(file, ["Nama Mustami'/ah", 'Password Awal']);
+      const fileRows = await readExcelRows(file, ['Nama Lengkap', 'Username', 'Password']);
       const names = fileRows.map(({ values }) => values[0].trim().toLowerCase());
       const nameCounts = new Map();
       names.filter(Boolean).forEach((name) => nameCounts.set(name, (nameCounts.get(name) || 0) + 1));
+      const usernames = fileRows.map(({ values }) => values[1].trim().toLowerCase());
+      const usernameCounts = new Map();
+      usernames.filter(Boolean).forEach((username) => usernameCounts.set(username, (usernameCounts.get(username) || 0) + 1));
       setImportPreview(fileRows.map(({ rowNumber, values }) => {
-        const [rawName, password] = values;
+        const [rawName, rawUsername, password] = values;
         const name = rawName.trim();
+        const username = rawUsername.trim().toLowerCase();
         const normalizedName = name.toLowerCase();
-        const existing = users.find((user) => user.n.trim().toLowerCase() === normalizedName
-          || user.username?.trim().toLowerCase() === normalizedName);
+        const existingName = users.find((user) => user.n.trim().toLowerCase() === normalizedName && user.hasLogin);
+        const existingUsername = users.find((user) => user.username?.trim().toLowerCase() === username && user.hasLogin);
         const errors = [];
         if (name.length < 2 || name.length > 80) errors.push('Nama harus 2–80 karakter');
+        if (!/^[a-z0-9._-]{3,40}$/.test(username)) errors.push('Username 3–40 karakter: huruf, angka, titik, garis bawah, atau tanda hubung');
         if (password.length < 8) errors.push('Password minimal 8 karakter');
         if (nameCounts.get(normalizedName) > 1) errors.push('Nama duplikat di file');
-        if (existing?.hasLogin) errors.push('Akun dengan nama ini sudah memiliki login');
+        if (usernameCounts.get(username) > 1) errors.push('Username duplikat di file');
+        if (existingName) errors.push('Nama ini sudah memiliki akun login');
+        if (existingUsername) errors.push('Username sudah digunakan');
         return {
           rowNumber,
           n: name,
+          username,
           password,
           ok: errors.length === 0,
           errors,
@@ -388,16 +452,18 @@ export function UsersPage({ users, call, reload }) {
         fileName: 'template-import-mustamiah.xlsx',
         sheetName: 'Data Mustami ah',
         columns: [
-          { header: "Nama Mustami'/ah", key: 'nama', width: 32 },
-          { header: 'Password Awal', key: 'password', width: 28 },
+          { header: 'Nama Lengkap', key: 'nama', width: 32 },
+          { header: 'Username', key: 'username', width: 24 },
+          { header: 'Password', key: 'password', width: 28 },
         ],
         instructions: [
-          "Isi nama Mustami'/ah dan password awal, satu akun untuk setiap baris.",
-          'Password awal minimal 8 karakter. Nama akan digunakan sebagai username untuk login.',
+          "Isi nama lengkap, username, dan password Mustami'/ah, satu akun untuk setiap baris.",
+          'Username harus unik, 3–40 karakter, tanpa spasi; gunakan huruf, angka, titik, garis bawah, atau tanda hubung.',
+          'Mustami’/ah login menggunakan username pada template dan password minimal 8 karakter.',
           'Simpan template dengan akses terbatas karena file ini memuat password awal.',
           "Jangan mengubah atau menghapus nama kolom pada sheet Data Mustami ah.",
         ],
-        textColumns: [2],
+        textColumns: [2, 3],
       });
     } catch (error) {
       setImportError(error.message || 'Template Excel gagal dibuat.');
@@ -417,7 +483,7 @@ export function UsersPage({ users, call, reload }) {
         try {
           await call('/api/users', {
             method: 'POST',
-            body: JSON.stringify({ n: row.n, password: row.password }),
+            body: JSON.stringify({ n: row.n, username: row.username, password: row.password }),
           });
           results[index] = { ...row, saved: true, apiError: '' };
           savedNow++;
@@ -447,27 +513,28 @@ export function UsersPage({ users, call, reload }) {
     <div className="card pad bar"><label className="search"><Search size={15} /><input placeholder="Cari nama atau username…" value={q} onChange={(e) => setQ(e.target.value)} /></label>
       <select className="fsel" value={fl} onChange={(e) => setFl(e.target.value)}><option value="all">Semua akses</option><option value="on">Akses aktif</option><option value="off">Akses nonaktif</option></select>
       <button type="button" className="gb" onClick={() => { setImportError(''); setImportPreview([]); setImportOpen(true); }}><Upload size={15} /> Import Excel</button>
-      <button className="gb pri" onClick={() => setEd({ n: '', password: '' })}><Plus size={16} /> Tambah Mustami'/ah</button></div>
-    <p className="mu">Username Mustami'/ah adalah namanya. Admin mengatur password awal; akses nonaktif langsung memblokir login.</p>
-    <div className="card pad"><Table head={['Nama', 'Username', 'Santri', 'Akun', 'Akses', 'Dibuat', 'Aksi']} rows={rows.map((u) => [u.n, u.username || u.n.toLowerCase(), u.santri,
+      <button className="gb pri" onClick={() => setEd({ n: '', username: '', password: '' })}><Plus size={16} /> Tambah Mustami'/ah</button></div>
+    <p className="mu">Setiap Mustami'/ah masuk menggunakan username dan password yang dibuat Admin; akses nonaktif langsung memblokir login.</p>
+    <div className="card pad"><Table head={['Nama Lengkap', 'Username', 'Santri', 'Akun', 'Akses', 'Dibuat', 'Aksi']} rows={rows.map((u) => [u.n, u.username || u.n.toLowerCase(), u.santri,
       u.hasLogin ? <em key="login">Siap login</em> : <em className="red" key="login">Belum dibuat</em>,
       <button key="s" role="switch" aria-checked={u.on} aria-label={`Akses ${u.n}`} className={`sw ${u.on ? 'on' : ''}`} onClick={() => toggle(u)} disabled={!u.hasLogin}><i /></button>, fmt(u.t),
       del === u.id ? <span className="acts" key="d"><button className="gb sm" onClick={() => rm(u)}>Hapus akun</button><button className="gb sm" onClick={() => setDel(null)}>Batal</button></span>
         : u.hasLogin ? <button className="gb sm" key="a" onClick={() => setDel(u.id)}>Hapus akun</button>
-          : <button className="gb sm" key="a" onClick={() => setEd({ n: u.n, password: '' })}>Buat login</button>])} /></div>
+          : <button className="gb sm" key="a" onClick={() => setEd({ n: u.n, username: u.username || '', password: '' })}>Buat login</button>])} /></div>
     {ed && <div className="ov" onClick={() => setEd(null)}><div className="card pad modal" onClick={(e) => e.stopPropagation()}><h2>{ed.id ? 'Edit pengguna' : 'Tambah pengguna'}</h2>
-      <label>Nama Mustami'/ah (username)</label><input value={ed.n} onChange={(e) => setEd({ ...ed, n: e.target.value })} autoComplete="off" />
-      <label>Password awal (minimal 8 karakter)</label><input type="password" autoComplete="new-password" value={ed.password} onChange={(e) => setEd({ ...ed, password: e.target.value })} />
+      <label>Nama lengkap Mustami'/ah</label><input value={ed.n} onChange={(e) => setEd({ ...ed, n: e.target.value })} autoComplete="name" />
+      <label>Username (3–40 karakter, tanpa spasi)</label><input value={ed.username} onChange={(e) => setEd({ ...ed, username: e.target.value })} autoComplete="off" />
+      <label>Password (minimal 8 karakter)</label><input type="password" autoComplete="new-password" value={ed.password} onChange={(e) => setEd({ ...ed, password: e.target.value })} />
       <div className="two" style={{ marginTop: 16 }}><button className="gb" onClick={() => setEd(null)}>Batal</button><button className="gb pri" onClick={save}>Buat akun</button></div></div></div>}
     {importOpen && <ImportDialog title="Import Mustami'/ah dari Excel" busy={importBusy} onClose={() => setImportOpen(false)}>
-      <p className="mu">Unggah data nama dan password awal. Password disamarkan pada pratinjau; jaga file Excel agar tidak dibagikan sembarangan.</p>
+      <p className="mu">Unggah nama lengkap, username, dan password. Password disamarkan pada pratinjau; jaga file Excel agar tidak dibagikan sembarangan.</p>
       <div className="import-actions"><button type="button" className="gb" disabled={importBusy} onClick={downloadUserTemplate}><Download size={15} /> Unduh template Excel</button>
         <label className="import-file-label">Pilih file .xlsx<input className="import-file" type="file" accept=".xlsx" disabled={importBusy} onChange={readImportFile} /></label></div>
       {importError && <p className="import-error" role="alert">{importError}</p>}
       {importPreview.length > 0 && <>
         <div className="import-summary"><b>Pratinjau: {importPreview.length} baris</b><span>{importPreview.filter((row) => row.ok).length} valid · {importPreview.filter((row) => !row.ok).length} perlu diperbaiki · {importPreview.filter((row) => row.saved).length} tersimpan</span></div>
-        <div className="import-preview"><Table head={['Baris', "Nama Mustami'/ah", 'Username', 'Password Awal', 'Status']} rows={importPreview.map((row) => [
-          row.rowNumber, row.n || '—', row.n ? row.n.toLowerCase() : '—', row.password ? `${'•'.repeat(Math.min(row.password.length, 12))} (${row.password.length} karakter)` : '—',
+        <div className="import-preview"><Table head={['Baris', 'Nama Lengkap', 'Username', 'Password', 'Status']} rows={importPreview.map((row) => [
+          row.rowNumber, row.n || '—', row.username || '—', row.password ? `${'•'.repeat(Math.min(row.password.length, 12))} (${row.password.length} karakter)` : '—',
           row.saved ? <em key="status">Tersimpan</em>
             : row.apiError ? <em className="red" key="status">{row.apiError}</em>
               : row.ok ? <em key="status">Siap diimpor</em> : <em className="red" key="status">{row.errors.join('; ')}</em>,

@@ -64,7 +64,7 @@ function getConfig(properties) {
 }
 
 function fetchPendingSetoran(config, startedAt) {
-  const selected = encodeURIComponent('id,santri_id,santri_nama,t,j,juz,h,r,c,santri(kelompok)');
+  const selected = encodeURIComponent('id,santri_id,santri_nama,t,j,juz,h,h_akhir,r,c,santri(kelompok)');
   const since = encodeURIComponent(`gte.${startedAt}`);
   const url = `${config.supabaseUrl}/rest/v1/setoran?select=${selected}&apps_script_synced_at=is.null&created_at=${since}&order=created_at.asc&limit=${BATCH_SIZE}`;
   const response = UrlFetchApp.fetch(url, {
@@ -98,20 +98,26 @@ function appendGroupedRows(spreadsheet, properties, rows) {
     ensureGroupSheet(sheet, group);
 
     const lastRow = sheet.getLastRow();
-    const existingIds = lastRow > 1
-      ? new Set(sheet.getRange(2, 8, lastRow - 1, 1).getDisplayValues().flat())
-      : new Set();
-    const seenIds = new Set(existingIds);
-    const newRows = groupRows
-      .filter((row) => {
-        const id = String(row.id);
-        if (seenIds.has(id)) return false;
-        seenIds.add(id);
-        return true;
-      })
-      .map((row) => [
-        new Date(row.t), row.santri_nama, row.j, row.juz, row.h, row.r, row.c, String(row.id),
-      ]);
+    const existingRows = new Map();
+    if (lastRow > 1) {
+      sheet.getRange(2, 8, lastRow - 1, 1).getDisplayValues().flat()
+        .forEach((id, index) => existingRows.set(id, index + 2));
+    }
+    const newRows = [];
+    groupRows.forEach((row) => {
+      const values = [
+        new Date(row.t), row.santri_nama, row.j, row.juz, `${row.h}-${row.h_akhir}`, row.r, row.c, String(row.id),
+      ];
+      const existingRow = existingRows.get(String(row.id));
+      if (existingRow) {
+        sheet.getRange(existingRow, 1, 1, HEADERS.length).setValues([values]);
+        sheet.getRange(existingRow, 1, 1, 1).setNumberFormat('dd mmm yyyy hh:mm');
+        sheet.getRange(existingRow, 4, 1, 3).setHorizontalAlignment('center');
+        sheet.getRange(existingRow, 7, 1, 1).setWrap(true);
+      } else {
+        newRows.push(values);
+      }
+    });
 
     if (newRows.length) {
       const firstNewRow = lastRow + 1;
@@ -276,11 +282,13 @@ function markSetoranSynced(config, ids) {
 }
 
 function validateSetoran(row) {
+  const endPage = row?.h_akhir == null ? Number(row?.h) : Number(row.h_akhir);
   if (!row || row.id == null || !row.t || !Number.isInteger(Number(row.santri_id))
     || typeof row.santri_nama !== 'string' || !row.santri_nama.trim()
     || !['Ziyadah', 'Murajaah'].includes(row.j)
     || !Number.isInteger(Number(row.juz)) || Number(row.juz) < 1 || Number(row.juz) > 30
     || !Number.isInteger(Number(row.h)) || Number(row.h) < 1 || Number(row.h) > 20
+    || !Number.isInteger(endPage) || endPage < Number(row.h) || endPage > 20
     || !Number.isInteger(Number(row.r)) || Number(row.r) < 1 || Number(row.r) > 5) {
     return null;
   }
@@ -296,6 +304,7 @@ function validateSetoran(row) {
     j: row.j,
     juz: Number(row.juz),
     h: Number(row.h),
+    h_akhir: endPage,
     r: Number(row.r),
     c: typeof row.c === 'string' ? row.c : '',
     group: group || 'Tanpa Kelompok',

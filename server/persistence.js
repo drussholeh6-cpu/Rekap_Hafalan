@@ -1,4 +1,5 @@
 const SETORAN_PAGE_SIZE = 1000;
+const SANTRI_PAGE_SIZE = 1000;
 
 const valueIsConfigured = (value) => Boolean(value && !value.startsWith('PASTE_'));
 
@@ -35,7 +36,10 @@ export async function supabaseRequest(resource, options = {}) {
   }
   if (!response.ok) {
     const detail = data && typeof data.message === 'string' ? `: ${data.message}` : '';
-    throw new Error(`Supabase mengembalikan HTTP ${response.status}${detail}`);
+    const error = new Error(`Supabase mengembalikan HTTP ${response.status}${detail}`);
+    error.status = response.status;
+    error.code = data?.code;
+    throw error;
   }
   return { data, headers: response.headers };
 }
@@ -48,6 +52,7 @@ function mapSetoranToApp(row) {
     j: row.j,
     juz: row.juz,
     h: row.h,
+    h_akhir: row.h_akhir ?? row.h,
     r: row.r,
     c: row.c,
     nama: row.santri_nama,
@@ -55,11 +60,87 @@ function mapSetoranToApp(row) {
   };
 }
 
+function mapSantriToApp(row) {
+  return {
+    id: Number(row.id),
+    n: row.nama,
+    group: row.kelompok || '',
+    gender: row.jenis_kelamin,
+    u: row.pembimbing_ref,
+  };
+}
+
+export async function listPersistedSantri() {
+  const rows = [];
+  for (let offset = 0; ; offset += SANTRI_PAGE_SIZE) {
+    const params = new URLSearchParams({
+      select: 'id,nama,kelompok,jenis_kelamin,pembimbing_ref',
+      order: 'nama.asc',
+      limit: String(SANTRI_PAGE_SIZE),
+      offset: String(offset),
+    });
+    const { data } = await supabaseRequest(`santri?${params}`);
+    const page = data || [];
+    rows.push(...page);
+    if (page.length < SANTRI_PAGE_SIZE) break;
+  }
+  return rows.map(mapSantriToApp);
+}
+
+export async function createPersistedSantri(student) {
+  const { data } = await supabaseRequest('santri', {
+    method: 'POST',
+    headers: { Prefer: 'return=representation' },
+    body: JSON.stringify({
+      nama: student.n,
+      kelompok: student.group || '',
+      jenis_kelamin: student.gender,
+      pembimbing_ref: student.u,
+    }),
+  });
+  if (!data?.[0]) throw new Error('Supabase tidak mengembalikan santri yang dibuat.');
+  return mapSantriToApp(data[0]);
+}
+
+export async function createPersistedSantriBatch(students) {
+  if (!students.length) return [];
+  const { data } = await supabaseRequest('santri', {
+    method: 'POST',
+    headers: { Prefer: 'return=representation' },
+    body: JSON.stringify(students.map((student) => ({
+      nama: student.n,
+      kelompok: student.group || '',
+      jenis_kelamin: student.gender,
+      pembimbing_ref: student.u,
+    }))),
+  });
+  return (data || []).map(mapSantriToApp);
+}
+
+export async function updatePersistedSantri(id, teacherId) {
+  const params = new URLSearchParams({ id: `eq.${id}`, select: 'id,nama,kelompok,jenis_kelamin,pembimbing_ref' });
+  const { data } = await supabaseRequest(`santri?${params}`, {
+    method: 'PATCH',
+    headers: { Prefer: 'return=representation' },
+    body: JSON.stringify({ pembimbing_ref: teacherId }),
+  });
+  return data?.[0] ? mapSantriToApp(data[0]) : null;
+}
+
+export async function deletePersistedSantri(id) {
+  const params = new URLSearchParams({ id: `eq.${id}`, select: 'id' });
+  const { data } = await supabaseRequest(`santri?${params}`, {
+    method: 'DELETE',
+    headers: { Prefer: 'return=representation' },
+  });
+  return Boolean(data?.length);
+}
+
 export async function listPersistedSetoran() {
   const rows = [];
   for (let offset = 0; ; offset += SETORAN_PAGE_SIZE) {
     const params = new URLSearchParams({
-      select: 'id,santri_id,santri_nama,t,j,juz,h,r,c,apps_script_synced_at',
+      select: 'id,santri_id,santri_nama,t,j,juz,h,h_akhir,r,c,apps_script_synced_at',
       order: 't.desc',
       limit: String(SETORAN_PAGE_SIZE),
       offset: String(offset),
@@ -93,6 +174,7 @@ export async function persistSetoran(row, student) {
     j: row.j,
     juz: row.juz,
     h: row.h,
+    h_akhir: row.h_akhir ?? row.h,
     r: row.r,
     c: row.c || '',
   };
@@ -103,4 +185,34 @@ export async function persistSetoran(row, student) {
   });
 
   return { ...row, appsScriptSynced: false };
+}
+
+export async function updatePersistedSetoran(id, row, student) {
+  const params = new URLSearchParams({ id: `eq.${id}`, select: '*' });
+  const { data } = await supabaseRequest(`setoran?${params}`, {
+    method: 'PATCH',
+    headers: { Prefer: 'return=representation' },
+    body: JSON.stringify({
+      santri_id: student.id,
+      santri_nama: student.n,
+      j: row.j,
+      juz: row.juz,
+      h: row.h,
+      h_akhir: row.h_akhir,
+      r: row.r,
+      c: row.c || '',
+      apps_script_synced_at: null,
+      created_at: new Date().toISOString(),
+    }),
+  });
+  return data?.[0] ? mapSetoranToApp(data[0]) : null;
+}
+
+export async function deletePersistedSetoran(id) {
+  const params = new URLSearchParams({ id: `eq.${id}`, select: 'id' });
+  const { data } = await supabaseRequest(`setoran?${params}`, {
+    method: 'DELETE',
+    headers: { Prefer: 'return=representation' },
+  });
+  return Boolean(data?.length);
 }
