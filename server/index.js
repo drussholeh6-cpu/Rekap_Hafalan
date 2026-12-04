@@ -284,7 +284,4 @@ app.post('/api/setoran', async (req, res, next) => {
 });
 
 app.use('/api', (q, r) => { const o = handle(q.method, q.path, q.body, q.auth); r.status(o.status).json(o.body); });
-const dist = path.join(__dirname, '../client/dist');
-app.use(express.static(dist));
-app.get('*', (q, r, n) => r.sendFile(path.join(dist, 'index.html'), (e) => e && n()));
 app.listen(process.env.PORT || 4000, () => console.log('API siap di :4000'));

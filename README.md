@@ -1,7 +1,7 @@
 # HafalanKu: Rekap Setoran & Ujian Hafalan (React + Node.js)
     npm run install:all
     npm run dev                   # web :5173, API :4000
-    npm run build && npm start    # produksi, satu server :4000
+    npm run build                 # build frontend
 
 Peran: Super Admin (developer), Admin, dan Penyimak (Ustadz/ah). Setiap peran masuk dengan akun masing-masing.
 Admin membuat akun ustadz/ah dan mengatur aksesnya di menu "Pengguna & Akses".
@@ -38,3 +38,10 @@ Chat memakai Gemini API melalui backend Express dan tidak disimpan.
 - Backend memeriksa token Supabase dan role profil di setiap endpoint. Chat tidak disimpan.
 
 File `.env` diabaikan Git; `.env.example` hanya berisi placeholder.
+
+## Deploy ke Vercel
+- Import repository ini sebagai satu Vercel project. `vercel.json` mendefinisikan service `client` (Vite) dan `server` (Express).
+- `/api/*` diarahkan ke service `server`; semua path lainnya diarahkan ke `client`. Frontend memanggil API lewat path relatif `/api`, jadi keduanya memakai domain yang sama.
+- Tambahkan variabel backend dari `.env.example` pada Project Settings > Environment Variables di Vercel. Jangan menaruh Gemini key atau Supabase service-role key di variabel `VITE_*` atau frontend.
+- Tidak ada binding antar-service: browser memanggil public route `/api/*`, sedangkan server hanya mengakses layanan eksternal seperti Supabase, Gemini, dan Apps Script.
+- Untuk mencoba routing multi-service secara lokal, gunakan `vercel dev`.
