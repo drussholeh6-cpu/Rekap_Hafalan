@@ -1,0 +1,204 @@
+import { useEffect, useMemo, useState, useCallback } from 'react';
+import { BookOpen, LayoutDashboard, PenLine, GraduationCap, Users, UserCheck, Layers, Database, ScrollText, LogOut, Menu, Check, Sparkles } from 'lucide-react';
+import Chart, { Bars } from './Chart.jsx';
+import { SetoranPage, UjianPage, DataPage, UsersPage, LogPage, Chat, LoginPage, Table, stars } from './Pages.jsx';
+
+const ROLE_LABEL = { developer: 'Super Admin', admin: 'Admin', ustadz: 'Penyimak' };
+const TITLE = { dash: 'Dashboard', setoran: 'Input Setoran', ujian: 'Ujian Hafalan', users: 'Pengguna & Akses', data: 'Santri & Import', log: 'Log Sistem' };
+const INFO = {
+  new: ['Apa yang baru', ['Waktu setoran dicatat otomatis oleh sistem dan tidak bisa diubah', 'Laporan statistik: jumlah santri yang setor per hari dan rata-rata halaman per setoran', 'Admin dapat mengatur akses ustadz/ah di Pengguna & Akses', 'Tanya AI tersedia di pojok kanan bawah']],
+  guideU: ['Panduan aplikasi', ['Buka Input Setoran, lalu pilih santri bimbingan Anda', 'Isi jenis setoran, juz, halaman, dan nilai bintang', 'Simpan. Waktu tercatat otomatis', 'Catat tasmi\u2019 dan ujian di menu Ujian Hafalan']],
+  guideA: ['Panduan aplikasi', ['Tambah ustadz/ah dan atur akses di Pengguna & Akses', 'Bagi santri ke ustadz/ah di Santri & Import, atau impor dari CSV', 'Pantau laporan harian di Dashboard']],
+};
+const groups = (role) => [
+  ['Utama', [['dash', LayoutDashboard]]], ['Hafalan', [['setoran', PenLine], ['ujian', GraduationCap]]],
+  ...(role !== 'ustadz' ? [['Pengelolaan', [['users', Users], ['data', Database]]]] : []),
+  ...(role === 'developer' ? [['Sistem', [['log', ScrollText]]]] : []),
+];
+const ymd = (d) => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+const f1 = (v) => String(v).replace('.', ',');
+const sum = (a) => a.reduce((x, y) => x + y, 0);
+const circ = 2 * Math.PI * 34;
+
+export default function App() {
+  const [auth, setAuth] = useState(null); const [authLoading, setAuthLoading] = useState(true);
+  const role = auth?.profile?.role; const [page, setPage] = useState('dash'); const [side, setSide] = useState(false);
+  const [santri, setSantri] = useState([]); const [setoran, setSetoran] = useState([]); const [ujian, setUjian] = useState([]); const [users, setUsers] = useState([]);
+  const [blocked, setBlocked] = useState(false); const [msg, setMsg] = useState(''); const [pre, setPre] = useState('');
+  const [range, setRange] = useState(7); const [active, setActive] = useState(6); const [info, setInfo] = useState(null);
+  useEffect(() => { window.toast = (m) => { setMsg(m); clearTimeout(window.__t); window.__t = setTimeout(() => setMsg(''), 2400); }; }, []);
+
+  useEffect(() => {
+    let active = true;
+    const restore = async () => {
+      const saved = sessionStorage.getItem('hafalanku-session');
+      if (!saved) { setAuthLoading(false); return; }
+      try {
+        const session = JSON.parse(saved);
+        let response = await fetch('/api/auth/me', { headers: { Authorization: `Bearer ${session.access_token}` } });
+        let result = await response.json();
+        if (!response.ok && session.refresh_token) {
+          response = await fetch('/api/auth/refresh', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ refresh_token: session.refresh_token }),
+          });
+          result = await response.json();
+          if (!response.ok) throw new Error(result.error || 'Sesi login berakhir.');
+          sessionStorage.setItem('hafalanku-session', JSON.stringify(result));
+          if (active) setAuth(result);
+        } else if (!response.ok) {
+          throw new Error(result.error || 'Sesi login berakhir.');
+        } else if (active) {
+          const restored = { ...session, profile: result.profile };
+          sessionStorage.setItem('hafalanku-session', JSON.stringify(restored));
+          setAuth(restored);
+        }
+      } catch {
+        sessionStorage.removeItem('hafalanku-session');
+      } finally {
+        if (active) setAuthLoading(false);
+      }
+    };
+    restore();
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    const expire = () => { sessionStorage.removeItem('hafalanku-session'); setAuth(null); };
+    window.addEventListener('auth-expired', expire);
+    return () => window.removeEventListener('auth-expired', expire);
+  }, []);
+
+  const call = useCallback(async (url, o = {}) => {
+    const headers = { 'Content-Type': 'application/json', ...(o.headers || {}) };
+    if (auth?.access_token) headers.Authorization = `Bearer ${auth.access_token}`;
+    const response = await fetch(url, { ...o, headers });
+    let result = {};
+    try { result = await response.json(); } catch { result = {}; }
+    if (!response.ok) {
+      if (response.status === 401) window.dispatchEvent(new Event('auth-expired'));
+      const error = new Error(result.error || `Permintaan gagal (${response.status}).`);
+      error.status = response.status;
+      throw error;
+    }
+    return result;
+  }, [auth?.access_token]);
+
+  const signIn = async (identifier, password) => {
+    const response = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identifier, password }),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Login gagal.');
+    sessionStorage.setItem('hafalanku-session', JSON.stringify(result));
+    setAuth(result);
+  };
+  const signOut = () => {
+    sessionStorage.removeItem('hafalanku-session');
+    setAuth(null); setSantri([]); setSetoran([]); setUjian([]); setUsers([]);
+  };
+  const reload = useCallback(() => Promise.all([call('/api/santri'), call('/api/setoran'), call('/api/ujian'), role === 'ustadz' ? [] : call('/api/users')])
+    .then(([a, b, c, d]) => { setBlocked(false); setSantri(a); setSetoran(b); setUjian(c); setUsers(d); })
+    .catch((r) => { if (r && r.status === 403 && role === 'ustadz') { setBlocked(true); setSantri([]); setSetoran([]); setUjian([]); } }), [call, role]);
+  useEffect(() => { if (auth) { reload(); setPage('dash'); setSide(false); } }, [auth?.profile?.id, reload]);
+
+  // Optimistic UI: tampil dulu, kirim ke server (waktu setoran diisi server), batalkan jika gagal
+  const add = (kind, setter, list) => async (row) => {
+    const tmp = { ...row, t: row.t || new Date().toISOString(), id: 'tmp' + Date.now(), nama: santri.find((s) => s.id === row.s)?.n };
+    setter([tmp, ...list]);
+    try {
+      const saved = await call(`/api/${kind}`, { method: 'POST', body: JSON.stringify(row) });
+      setter((p) => p.map((x) => (x.id === tmp.id ? saved : x)));
+      return saved;
+    } catch {
+      setter(list); window.toast('Gagal menyimpan'); return null;
+    }
+  };
+
+  const n = range;
+  const dl = useMemo(() => Array.from({ length: n }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - (n - 1 - i)); return d; }), [n]);
+  const label = dl.map((d) => `${d.getDate()}/${d.getMonth() + 1}`);
+  const per = dl.map((d) => setoran.filter((z) => ymd(z.t) === ymd(d)));
+  const sPerDay = per.map((r) => new Set(r.map((z) => z.s)).size);
+  const avgPg = per.map((r) => (r.length ? +(sum(r.map((z) => z.h)) / r.length).toFixed(1) : 0));
+  const all = per.flat(); const avgS = f1((sum(sPerDay) / n).toFixed(1)); const avgAll = all.length ? f1((sum(all.map((z) => z.h)) / all.length).toFixed(1)) : '0';
+  const done = new Set(setoran.filter((z) => ymd(z.t) === ymd(new Date())).map((z) => z.s));
+  const pct = santri.length ? Math.round((done.size / santri.length) * 100) : 0; const belum = santri.length - done.size;
+  const avg = setoran.length ? f1((sum(setoran.map((z) => z.r)) / setoran.length).toFixed(1)) : '0';
+  const todo = [...santri].sort((a, b) => done.has(a.id) - done.has(b.id)).slice(0, 7);
+  const ujianBulan = ujian.filter((x) => x.t.slice(0, 7) === ymd(new Date()).slice(0, 7)).length;
+  const go = (k) => { setPage(k); setSide(false); };
+  const pickRange = (v) => { setRange(v); setActive(v - 1); };
+  const stats = [[Users, 'Santri', santri.length, role === 'ustadz' ? 'bimbingan' : 'terdaftar'],
+    ...(role !== 'ustadz' ? [[UserCheck, 'Ustadz/ah', users.length, `${users.filter((u) => u.on).length} akses aktif`]] : []),
+    [Layers, 'Kelompok', new Set(santri.map((s) => s.k)).size, 'berdasarkan kelas'], [PenLine, 'Setor hari ini', done.size, `dari ${santri.length} santri`], [GraduationCap, 'Ujian bulan ini', ujianBulan, 'tercatat']];
+  const tabs = <div className="rtabs">{[7, 30].map((v) => <button key={v} className={range === v ? 'on' : ''} onClick={() => pickRange(v)}>{v} hari</button>)}</div>;
+  const sub = (txt) => (all.length ? `Rata-rata ${txt} dalam ${n} hari terakhir` : 'Belum ada setoran di rentang ini');
+  const guide = INFO[role === 'ustadz' ? 'guideU' : 'guideA'];
+
+  if (authLoading) return <div className="login-shell"><p className="mu">Memeriksa sesi…</p></div>;
+  if (!auth) return <LoginPage onLogin={signIn} />;
+
+  return (
+    <div className="app">
+      <aside className={`side ${side ? 'open' : ''}`}>
+        <div className="sb"><span className="lg"><BookOpen size={18} /></span><b>HafalanKu</b></div>
+        <nav>{groups(role).map(([g, items]) => <div className="grp" key={g}><small>{g}</small>
+          {items.map(([k, I]) => <button key={k} className={`ni ${page === k ? 'on' : ''}`} onClick={() => go(k)}><I size={18} />{TITLE[k]}</button>)}</div>)}</nav>
+        <div className="prof">
+          <div className="pr1"><span className="av">{auth.profile.nama.slice(0, 2).toUpperCase()}</span><div><b>{auth.profile.nama}</b><small>{ROLE_LABEL[role]}</small></div></div>
+          <button className="gb sm" onClick={signOut}><LogOut size={15} /> Keluar</button>
+        </div>
+      </aside>
+      {side && <div className="scrim" onClick={() => setSide(false)} />}
+
+      <div className="mainw">
+        <div className="mtop"><button className="gb ic" aria-label="Buka menu" onClick={() => setSide(true)}><Menu size={18} /></button><b>HafalanKu</b></div>
+        <main className="page">
+          <div className="ph"><div><h1>{page === 'dash' ? `Selamat datang, ${auth.profile.nama}` : TITLE[page]}</h1>{page === 'dash' && <small>{ROLE_LABEL[role]} · {role === 'ustadz' ? `${santri.length} santri bimbingan` : 'Semua kelompok'}</small>}</div>
+            {page === 'dash' && !blocked && <div className="acts"><button className="gb sm" onClick={() => setInfo(INFO.new)}><Sparkles size={15} /> Apa yang baru</button><button className="gb sm" onClick={() => setInfo(guide)}><BookOpen size={15} /> Panduan aplikasi</button></div>}</div>
+          {blocked ? <section className="card pad"><h2>Akses dinonaktifkan</h2><p className="mu">Akun Anda belum diberi akses. Hubungi admin pondok.</p></section> : <>
+            {page === 'dash' && <>
+              <div className="bans">
+                <div className="card ban"><span className="bi"><PenLine size={18} /></span><div><b>{belum > 0 ? `${belum} santri belum setor hari ini` : 'Semua santri sudah setor hari ini'}</b><small>{belum > 0 ? 'Catat setoran sebelum hari berakhir' : 'Tidak ada yang tertinggal'}</small></div><button className="gb sm" onClick={() => { setPre(''); go('setoran'); }}>Isi setoran</button></div>
+                {role !== 'ustadz'
+                  ? <div className="card ban"><span className="bi"><Users size={18} /></span><div><b>{users.filter((u) => !u.on).length} akun ustadz/ah nonaktif</b><small>Atur siapa saja yang boleh masuk</small></div><button className="gb sm" onClick={() => go('users')}>Atur akses</button></div>
+                  : <div className="card ban"><span className="bi"><GraduationCap size={18} /></span><div><b>Catat hasil ujian</b><small>Tasmi’, kenaikan juz, dan ujian akhir</small></div><button className="gb sm" onClick={() => go('ujian')}>Catat ujian</button></div>}
+              </div>
+              <div className="stats5">{stats.map(([I, l, v, s]) => <div className="card stat" key={l}><span className="sl"><I size={15} /> {l}</span><b>{v}</b><small>{s}</small></div>)}</div>
+              <div className="dgrid">
+                <div className="dcol">
+                  <section className="card pad"><div className="rh"><div><h2>Santri yang setor per hari</h2><small>{sub(`${avgS} santri per hari`)}</small></div>{tabs}</div>
+                    <Chart labels={label} steps={sPerDay} active={active} onPick={setActive} unit="santri" /></section>
+                  <section className="card pad"><div className="rh"><div><h2>Rata-rata halaman per setoran</h2><small>{sub(`${avgAll} halaman per setoran`)}</small></div>{tabs}</div>
+                    <Bars labels={label} values={avgPg} active={active} onPick={setActive} unit="halaman" /></section>
+                  <section className="card pad"><h2>Setoran terbaru</h2><Table head={['Waktu', 'Santri', 'Jenis', 'Juz/Hal', 'Nilai']}
+                    rows={setoran.slice(0, 6).map((z) => [new Date(z.t).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' }), z.nama, <em key="e">{z.j}</em>, `${z.juz} / ${z.h}`, <span className="st" key="s">{stars(z.r)}</span>])} /></section>
+                </div>
+                <div className="dcol">
+                  <section className="card pad ringc"><svg width="88" height="88" viewBox="0 0 88 88"><circle cx="44" cy="44" r="34" className="rg0" /><circle cx="44" cy="44" r="34" className="rg1" strokeDasharray={`${(circ * pct) / 100} ${circ}`} transform="rotate(-90 44 44)" /><text x="44" y="50" textAnchor="middle" className="rgt">{pct}%</text></svg>
+                    <div><h2>Setoran hari ini</h2><p className="mu">{done.size} dari {santri.length} santri sudah setor</p><p className="mu">Rata-rata nilai {avg} ★</p></div></section>
+                  <section className="card pad"><h2>Fokus hari ini</h2><p className="mu">Ketuk nama untuk langsung mengisi setoran.</p>
+                    <div className="plist">{todo.map((s) => { const last = setoran.find((z) => z.s === s.id); return <button key={s.id} className="prow" onClick={() => { setPre(s.n); go('setoran'); }}>
+                      <span className={`cb ${done.has(s.id) ? 'on' : ''}`}>{done.has(s.id) && <Check size={14} />}</span>
+                      <span><b>{s.n}</b><small>{done.has(s.id) ? 'Sudah setor hari ini' : `Kelas ${s.k} · ${last ? 'Juz ' + last.juz : 'belum ada setoran'}`}</small></span></button>; })}</div></section>
+                </div>
+              </div>
+            </>}
+            {page === 'setoran' && <SetoranPage key={pre} pre={pre} santri={santri} rows={setoran} onAdd={add('setoran', setSetoran, setoran)} />}
+            {page === 'ujian' && <UjianPage santri={santri} rows={ujian} onAdd={add('ujian', setUjian, ujian)} />}
+            {page === 'users' && <UsersPage users={users} call={call} reload={reload} />}
+            {page === 'data' && <DataPage santri={santri} ustadz={users} call={call} reload={reload} />}
+            {page === 'log' && <LogPage call={call} />}
+          </>}
+        </main>
+      </div>
+      {info && <div className="ov" onClick={() => setInfo(null)}><div className="card pad modal" onClick={(e) => e.stopPropagation()}><h2>{info[0]}</h2><ul className="ul">{info[1].map((t) => <li key={t}>{t}</li>)}</ul><button className="gb pri" onClick={() => setInfo(null)}>Mengerti</button></div></div>}
+      {msg && <div className="toast" role="status">{msg}</div>}
+      <Chat call={call} />
+    </div>
+  );
+}
