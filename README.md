@@ -52,7 +52,7 @@ File `.env` diabaikan Git.
 - Di Supabase **Authentication > URL Configuration**, tambahkan URL aplikasi tersebut ke daftar redirect yang diizinkan. Di **Authentication > SMTP Settings**, konfigurasikan SMTP produksi agar email undangan/pembuatan password dapat dikirim dan tidak bergantung pada batas email uji Supabase.
 - Calon lembaga mengirim formulir **Daftar Lembaga** dari halaman login. Superadmin meninjau permohonan di **Lembaga**, lalu dapat menyetujui (membuat lembaga dan mengirim undangan admin melalui Supabase Auth) atau menolak dengan alasan.
 - Admin yang disetujui membuka tautan undangan dari email dan membuat password minimal 8 karakter. Setelah aktivasi berhasil, akun langsung masuk ke dashboard lembaganya. Gunakan template email undangan Supabase yang tetap menyertakan tautan konfirmasi (`{{ .ConfirmationURL }}`).
-- Superadmin dapat melihat daftar lembaga dan mengubah nama dashboard, logo, serta warna utama/sekunder/latar. Admin lembaga hanya dapat mengubah pengaturan lembaganya sendiri.
+- Superadmin dapat melihat daftar lembaga dan mengubah nama dashboard serta logo. Admin lembaga hanya dapat mengubah pengaturan lembaganya sendiri.
 - Setiap endpoint baca/tulis data lembaga membatasi kueri dengan `institution_id`; data ujian juga disimpan di Supabase, bukan state contoh bersama di memori. Uji batas pemisahan kueri dengan `npm --prefix server test`.
 
 ## Deploy ke Vercel

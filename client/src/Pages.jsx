@@ -564,9 +564,6 @@ export function InstitutionsPage({ role, institutionId, call, reload, onInstitut
           phone: selected.phone,
           address: selected.address,
           logoUrl: selected.logo_url,
-          primaryColor: selected.primary_color,
-          secondaryColor: selected.secondary_color,
-          backgroundColor: selected.background_color,
         }),
       });
       setSelected(updated);
@@ -618,11 +615,6 @@ export function InstitutionsPage({ role, institutionId, call, reload, onInstitut
         <label>Telepon</label><input value={selected.phone || ''} onChange={(event) => setSelected((current) => ({ ...current, phone: event.target.value }))} />
         <label>Alamat</label><textarea value={selected.address || ''} onChange={(event) => setSelected((current) => ({ ...current, address: event.target.value }))} />
         <label>URL logo</label><input value={selected.logo_url || ''} onChange={(event) => setSelected((current) => ({ ...current, logo_url: event.target.value }))} />
-        <div className="two">
-          <div><label>Warna utama</label><input type="color" value={selected.primary_color || '#0f766e'} onChange={(event) => setSelected((current) => ({ ...current, primary_color: event.target.value }))} /></div>
-          <div><label>Warna sekunder</label><input type="color" value={selected.secondary_color || '#14b8a6'} onChange={(event) => setSelected((current) => ({ ...current, secondary_color: event.target.value }))} /></div>
-        </div>
-        <label>Warna latar</label><input type="color" value={selected.background_color || '#f8fafc'} onChange={(event) => setSelected((current) => ({ ...current, background_color: event.target.value }))} />
         <button className="gb pri" disabled={busy} onClick={save}>{busy ? 'Menyimpan…' : 'Simpan Pengaturan'}</button>
       </>}
     </div>

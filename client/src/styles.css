@@ -1,9 +1,9 @@
 @import url('https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap');
-:root{--tx:#1c2b2a;--mu:#62777a;--g:var(--institution-primary,#059669);--g2:var(--institution-secondary,#10b981);--line:rgba(90,120,125,.22);--gl:rgba(255,255,255,.52);--gbd:rgba(255,255,255,.85);--hl:#fff;--sh:0 10px 30px rgba(40,70,80,.12);--b1:rgba(255,255,255,.92);--b2:rgba(255,255,255,.42);--in:rgba(255,255,255,.62);--bg1:#f4efec;--bg2:#d9e7ee;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+:root{--tx:#1c2b2a;--mu:#62777a;--g:#059669;--g2:#10b981;--line:rgba(90,120,125,.22);--gl:rgba(255,255,255,.52);--gbd:rgba(255,255,255,.85);--hl:#fff;--sh:0 10px 30px rgba(40,70,80,.12);--b1:rgba(255,255,255,.92);--b2:rgba(255,255,255,.42);--in:rgba(255,255,255,.62);--bg1:#f4efec;--bg2:#d9e7ee;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 :root[data-theme="dark"]{--tx:#e8f1ef;--mu:#93aaa6;--line:rgba(255,255,255,.14);--gl:rgba(255,255,255,.07);--gbd:rgba(255,255,255,.16);--hl:rgba(255,255,255,.28);--sh:0 10px 30px rgba(0,0,0,.35);--b1:rgba(255,255,255,.17);--b2:rgba(255,255,255,.06);--in:rgba(255,255,255,.08);--bg1:#0d1416;--bg2:#12212a;color-scheme:dark}
 :root[data-theme="dark"] body{background:linear-gradient(135deg,var(--bg1),var(--bg2))}
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;color:var(--tx);font:14px/1.5 Figtree,system-ui,-apple-system,"Segoe UI",sans-serif;background:linear-gradient(135deg,var(--institution-background,var(--bg1)),var(--bg2));background-attachment:fixed}
+body{margin:0;min-height:100vh;color:var(--tx);font:14px/1.5 Figtree,system-ui,-apple-system,"Segoe UI",sans-serif;background:linear-gradient(135deg,var(--bg1),var(--bg2));background-attachment:fixed}
 body::before,body::after{content:"";position:fixed;border-radius:50%;filter:blur(70px);z-index:0;pointer-events:none}
 body::before{width:420px;height:420px;left:20%;top:-120px;background:rgba(52,211,153,.35)}body::after{width:480px;height:480px;right:-100px;bottom:-140px;background:rgba(125,160,255,.32)}
 button,input,select,textarea{font:inherit;color:var(--tx)}button{border:0;cursor:pointer;background:none}small{font-size:12px;color:var(--mu)}h1,h2{margin:0}h2{font-size:16px;font-weight:600}

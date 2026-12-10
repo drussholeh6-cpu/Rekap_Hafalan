@@ -150,21 +150,11 @@ export default function App() {
       .then((rows) => {
         const selected = rows.find((item) => item.id === auth.profile.institution_id) || rows[0] || null;
         setInstitution(selected);
-        if (selected) {
-          document.documentElement.style.setProperty('--institution-primary', selected.primary_color || '#0f766e');
-          document.documentElement.style.setProperty('--institution-secondary', selected.secondary_color || '#14b8a6');
-          document.documentElement.style.setProperty('--institution-background', selected.background_color || '#f8fafc');
-        }
       })
       .catch(() => setInstitution(null));
   }, [auth?.profile?.id, auth?.profile?.institution_id, call]);
   const onInstitutionUpdated = (updated) => {
-    if (updated.id === auth?.profile?.institution_id) {
-      setInstitution(updated);
-      document.documentElement.style.setProperty('--institution-primary', updated.primary_color || '#0f766e');
-      document.documentElement.style.setProperty('--institution-secondary', updated.secondary_color || '#14b8a6');
-      document.documentElement.style.setProperty('--institution-background', updated.background_color || '#f8fafc');
-    }
+    if (updated.id === auth?.profile?.institution_id) setInstitution(updated);
   };
 
   // Optimistic UI: tampil dulu, kirim ke server (waktu setoran diisi server), batalkan jika gagal

@@ -193,9 +193,6 @@ app.patch('/api/institutions/:id', async (req, res) => {
   const dashboardName = typeof body.dashboardName === 'string' ? body.dashboardName.trim() : '';
   if (name.length < 3 || name.length > 100) return res.status(400).json({ error: 'Nama lembaga harus 3–100 karakter.' });
   if (dashboardName.length < 2 || dashboardName.length > 60) return res.status(400).json({ error: 'Nama dashboard harus 2–60 karakter.' });
-  if (![body.primaryColor, body.secondaryColor, body.backgroundColor].every((color) => typeof color === 'string' && /^#[0-9A-Fa-f]{6}$/.test(color))) {
-    return res.status(400).json({ error: 'Warna lembaga harus menggunakan format HEX #RRGGBB.' });
-  }
 
   const phone = typeof body.phone === 'string' ? body.phone.trim() : '';
   const address = typeof body.address === 'string' ? body.address.trim() : '';
@@ -213,9 +210,6 @@ app.patch('/api/institutions/:id', async (req, res) => {
         phone: phone || null,
         address: address || null,
         logo_url: logoUrl || null,
-        primary_color: body.primaryColor,
-        secondary_color: body.secondaryColor,
-        background_color: body.backgroundColor,
         updated_at: new Date().toISOString(),
       }),
     });
