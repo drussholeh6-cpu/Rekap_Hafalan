@@ -5,6 +5,7 @@ const LBL = { 1: 'Perlu bimbingan', 2: 'Kurang lancar', 3: 'Cukup lancar', 4: 'L
 export const stars = (n) => '★'.repeat(n) + '☆'.repeat(5 - n);
 const nowL = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
 const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+const localDateKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 const loadExcelJS = async () => {
   const module = await import('exceljs');
   return module.default || module;
@@ -189,23 +190,154 @@ export function UjianPage({ santri, rows, onAdd }) {
 export function LaporanPage({ santri, rows, mustami }) {
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState(null);
+  const [sortBy, setSortBy] = useState('deposits');
+  const [exporting, setExporting] = useState(false);
+  const [dateFrom, setDateFrom] = useState(() => {
+    const today = new Date();
+    return localDateKey(new Date(today.getFullYear(), today.getMonth(), 1));
+  });
+  const [dateTo, setDateTo] = useState(() => localDateKey(new Date()));
+  const validRange = Boolean(dateFrom && dateTo && dateFrom <= dateTo);
   const teacherName = (student) => mustami.find((user) => String(user.id) === String(student.u))?.n || '';
   const filteredSantri = santri.filter((student) =>
     `${student.n} ${student.group || student.k || ''} ${teacherName(student)}`
       .toLocaleLowerCase('id')
       .includes(query.trim().toLocaleLowerCase('id')),
   ).sort((a, b) => a.n.localeCompare(b.n, 'id'));
+  const periodRows = validRange
+    ? rows.filter((row) => {
+      const date = new Date(row.t);
+      if (Number.isNaN(date.getTime())) return false;
+      const key = localDateKey(date);
+      return key >= dateFrom && key <= dateTo;
+    })
+    : [];
+  const summaries = filteredSantri.map((student) => {
+    const studentRows = periodRows.filter((row) => String(row.s) === String(student.id));
+    const attendanceDays = new Set(studentRows.map((row) => localDateKey(new Date(row.t)))).size;
+    const pages = studentRows.reduce((total, row) => total + Math.max(1, (row.h_akhir ?? row.h) - row.h + 1), 0);
+    const rating = studentRows.length
+      ? studentRows.reduce((total, row) => total + Number(row.r || 0), 0) / studentRows.length
+      : 0;
+    return { student, studentRows, attendanceDays, pages, rating };
+  }).sort((a, b) => {
+    if (sortBy === 'name') return a.student.n.localeCompare(b.student.n, 'id');
+    const aValue = sortBy === 'attendance' ? a.attendanceDays : sortBy === 'pages' ? a.pages : a.studentRows.length;
+    const bValue = sortBy === 'attendance' ? b.attendanceDays : sortBy === 'pages' ? b.pages : b.studentRows.length;
+    return bValue - aValue || a.student.n.localeCompare(b.student.n, 'id');
+  });
+  const summaryTotals = summaries.reduce((totals, summary) => ({
+    attendanceDays: totals.attendanceDays + summary.attendanceDays,
+    deposits: totals.deposits + summary.studentRows.length,
+    pages: totals.pages + summary.pages,
+  }), { attendanceDays: 0, deposits: 0, pages: 0 });
   const selected = santri.find((student) => String(student.id) === String(selectedId));
-  const reportRows = selected
-    ? rows.filter((row) => String(row.s) === String(selected.id)).sort((a, b) => new Date(b.t) - new Date(a.t))
+  const selectedSummary = selected ? summaries.find((summary) => String(summary.student.id) === String(selected.id)) : null;
+  const reportRows = selectedSummary
+    ? [...selectedSummary.studentRows].sort((a, b) => new Date(b.t) - new Date(a.t))
     : [];
   const totalPages = reportRows.reduce((total, row) => total + Math.max(1, (row.h_akhir ?? row.h) - row.h + 1), 0);
   const averageRating = reportRows.length
     ? (reportRows.reduce((total, row) => total + Number(row.r || 0), 0) / reportRows.length).toFixed(1).replace('.', ',')
     : '0';
-  const latest = reportRows[0]?.t
-    ? new Date(reportRows[0].t).toLocaleDateString('id-ID', { dateStyle: 'medium' })
-    : 'Belum ada setoran';
+  const attendanceDays = new Set(reportRows.map((row) => localDateKey(new Date(row.t)))).size;
+  const setPeriod = (period) => {
+    const today = new Date();
+    let start;
+    if (period === 'week') {
+      start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+      start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+    } else {
+      start = new Date(today.getFullYear(), today.getMonth(), 1);
+    }
+    setDateFrom(localDateKey(start));
+    setDateTo(localDateKey(today));
+  };
+  const exportReport = async () => {
+    if (!validRange || !filteredSantri.length) return;
+    setExporting(true);
+    try {
+      const ExcelJS = await loadExcelJS();
+      const workbook = new ExcelJS.Workbook();
+      const summarySheet = workbook.addWorksheet('Rekap Santri');
+      summarySheet.columns = [
+        { header: 'Nama Santri', key: 'name', width: 28 },
+        { header: 'Kelompok', key: 'group', width: 18 },
+        { header: "Mustami'/ah", key: 'teacher', width: 24 },
+        { header: 'Hari Hadir', key: 'attendance', width: 14 },
+        { header: 'Jumlah Setoran', key: 'deposits', width: 16 },
+        { header: 'Total Halaman', key: 'pages', width: 15 },
+        { header: 'Rata-rata Nilai', key: 'rating', width: 16 },
+      ];
+      summaries.forEach(({ student, studentRows, attendanceDays: days, pages, rating }) => {
+        summarySheet.addRow({
+          name: student.n,
+          group: student.group || student.k || '—',
+          teacher: teacherName(student) || '—',
+          attendance: days,
+          deposits: studentRows.length,
+          pages,
+          rating: Number(rating.toFixed(1)),
+        });
+      });
+      const detailSheet = workbook.addWorksheet('Rincian Setoran');
+      detailSheet.columns = [
+        { header: 'Waktu', key: 'time', width: 22 },
+        { header: 'Nama Santri', key: 'name', width: 28 },
+        { header: 'Kelompok', key: 'group', width: 18 },
+        { header: "Mustami'/ah", key: 'teacher', width: 24 },
+        { header: 'Jenis', key: 'type', width: 14 },
+        { header: 'Juz', key: 'juz', width: 10 },
+        { header: 'Halaman Mulai', key: 'pageFrom', width: 16 },
+        { header: 'Halaman Sampai', key: 'pageTo', width: 17 },
+        { header: 'Jumlah Halaman', key: 'pages', width: 17 },
+        { header: 'Nilai', key: 'rating', width: 10 },
+        { header: 'Catatan', key: 'note', width: 36 },
+      ];
+      const studentById = new Map(summaries.map(({ student }) => [String(student.id), student]));
+      periodRows.filter((row) => studentById.has(String(row.s)))
+        .sort((a, b) => new Date(b.t) - new Date(a.t))
+        .forEach((row) => {
+          const student = studentById.get(String(row.s));
+          detailSheet.addRow({
+            time: new Date(row.t).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }),
+            name: student.n,
+            group: student.group || student.k || '—',
+            teacher: teacherName(student) || '—',
+            type: row.j,
+            juz: row.juz,
+            pageFrom: row.h,
+            pageTo: row.h_akhir ?? row.h,
+            pages: Math.max(1, (row.h_akhir ?? row.h) - row.h + 1),
+            rating: row.r,
+            note: row.c || '',
+          });
+        });
+      [summarySheet, detailSheet].forEach((sheet) => {
+        sheet.views = [{ state: 'frozen', ySplit: 1 }];
+        sheet.autoFilter = `A1:${String.fromCharCode(64 + sheet.columns.length)}1`;
+        sheet.getRow(1).height = 28;
+        sheet.getRow(1).eachCell((cell) => {
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F766E' } };
+          cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+          cell.alignment = { vertical: 'middle', horizontal: 'center' };
+        });
+      });
+      const buffer = await workbook.xlsx.writeBuffer();
+      const url = URL.createObjectURL(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `laporan-setoran-${dateFrom}-${dateTo}.xlsx`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 0);
+    } catch (error) {
+      window.toast(`Gagal mengekspor laporan: ${error.message || 'Terjadi kesalahan.'}`);
+    } finally {
+      setExporting(false);
+    }
+  };
   const chooseSearch = (event) => {
     setQuery(event.target.value);
     setSelectedId(null);
@@ -213,6 +345,19 @@ export function LaporanPage({ santri, rows, mustami }) {
 
   return <>
     <section className="card pad">
+      <div className="rh report-period-head"><div><h2>Periode laporan</h2><small>Pilih minggu ini, bulan ini, atau tentukan tanggal sendiri.</small></div>
+        <div className="acts"><button type="button" className="gb sm" onClick={() => setPeriod('week')}>Minggu ini</button><button type="button" className="gb sm" onClick={() => setPeriod('month')}>Bulan ini</button></div></div>
+      <div className="two report-dates">
+        <label>Dari tanggal<input type="date" value={dateFrom} max={dateTo || undefined} onChange={(event) => setDateFrom(event.target.value)} /></label>
+        <label>Sampai tanggal<input type="date" value={dateTo} min={dateFrom || undefined} onChange={(event) => setDateTo(event.target.value)} /></label>
+      </div>
+      {!validRange && <p className="report-error" role="alert">Rentang tanggal tidak valid. Pastikan tanggal awal tidak melewati tanggal akhir.</p>}
+      <div className="report-summary-bar">
+        <small>{validRange ? `${summaryTotals.attendanceDays} hari hadir kumulatif · ${summaryTotals.deposits} setoran · ${summaryTotals.pages} halaman` : 'Periksa rentang tanggal untuk melihat rekap.'}</small>
+        <button type="button" className="gb pri" disabled={!validRange || !filteredSantri.length || exporting} onClick={exportReport}>
+          {exporting ? 'Menyiapkan Excel…' : 'Ekspor Excel'}
+        </button>
+      </div>
       <h2>Cari santri</h2>
       <p className="mu">Cari berdasarkan nama santri, kelompok, atau Mustami'/ah.</p>
       <div className="search report-search"><Search size={17} aria-hidden="true" />
@@ -220,30 +365,34 @@ export function LaporanPage({ santri, rows, mustami }) {
         {query && <button type="button" className="gb ic sm" aria-label="Hapus pencarian" onClick={() => { setQuery(''); setSelectedId(null); }}><X size={15} /></button>}
       </div>
       <small className="report-count">{filteredSantri.length} santri ditemukan</small>
-      <Table head={['Nama Santri', 'Kelompok', "Mustami'/ah", 'Setoran', 'Total Halaman', 'Aksi']}
-        rows={filteredSantri.map((student) => {
-          const studentRows = rows.filter((row) => String(row.s) === String(student.id));
-          const pages = studentRows.reduce((total, row) => total + Math.max(1, (row.h_akhir ?? row.h) - row.h + 1), 0);
-          return [
-            student.n,
-            student.group || student.k || '—',
-            teacherName(student) || '—',
-            studentRows.length,
-            pages,
-            <button type="button" className="gb sm" key="report" onClick={() => setSelectedId(student.id)}>Lihat laporan</button>,
-          ];
-        })} />
+      <label className="report-sort">Urutkan santri
+        <select value={sortBy} onChange={(event) => setSortBy(event.target.value)}>
+          <option value="deposits">Setoran terbanyak</option><option value="attendance">Hari hadir terbanyak</option>
+          <option value="pages">Total halaman terbanyak</option><option value="name">Nama A–Z</option>
+        </select>
+      </label>
+      <p className="mu report-attendance-note">Hari hadir dihitung satu kali per tanggal jika santri memiliki setidaknya satu setoran.</p>
+      <Table head={['Nama Santri', 'Kelompok', "Mustami'/ah", 'Hari Hadir', 'Jumlah Setoran', 'Total Halaman', 'Aksi']}
+        rows={summaries.map(({ student, studentRows, attendanceDays: days, pages }) => [
+          student.n,
+          student.group || student.k || '—',
+          teacherName(student) || '—',
+          days,
+          studentRows.length,
+          pages,
+          <button type="button" className="gb sm" key="report" onClick={() => setSelectedId(student.id)}>Lihat laporan</button>,
+        ])} />
     </section>
     {selected && <>
       <section className="card pad">
         <div className="rh"><div><h2>Laporan: {selected.n}</h2>
-          <small>Kelompok {selected.group || selected.k || '—'} · Mustami'/ah {teacherName(selected) || '—'}</small></div>
+          <small>Kelompok {selected.group || selected.k || '—'} · Mustami'/ah {teacherName(selected) || '—'} · {dateFrom} – {dateTo}</small></div>
           <button type="button" className="gb sm" onClick={() => setSelectedId(null)}>Tutup laporan</button></div>
         <div className="stats5 report-stats">
+          <div className="card stat"><span className="sl">Hari hadir</span><b>{attendanceDays}</b><small>dalam periode</small></div>
           <div className="card stat"><span className="sl">Jumlah setoran</span><b>{reportRows.length}</b><small>tercatat</small></div>
           <div className="card stat"><span className="sl">Total halaman</span><b>{totalPages}</b><small>disetorkan</small></div>
           <div className="card stat"><span className="sl">Rata-rata nilai</span><b>{averageRating}</b><small>dari 5</small></div>
-          <div className="card stat"><span className="sl">Setoran terakhir</span><b className="report-latest">{latest}</b><small>tanggal</small></div>
         </div>
         <h2>Riwayat Setoran</h2>
         <Table head={['Waktu', 'Jenis', 'Juz', 'Halaman', 'Nilai', 'Catatan']}
