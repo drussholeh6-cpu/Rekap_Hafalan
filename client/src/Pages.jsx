@@ -120,10 +120,57 @@ export function SetoranPage({ santri, rows, onAdd, onUpdate, onDelete, pre }) {
   const [page, setPage] = useState(1);
   const [busy, setBusy] = useState(false); const now = useNow();
   const pageSize = 15;
+  const latestZiyadah = (studentId, juz) => rows
+    .filter((row) => String(row.s) === String(studentId) && row.j === 'Ziyadah'
+      && (juz == null || String(row.juz) === String(juz)))
+    .sort((a, b) => new Date(b.t) - new Date(a.t))[0];
+  const endPage = (row) => Number(row?.h_akhir ?? row?.h ?? 0);
+  const chooseStudent = (studentId) => setF((current) => {
+    if (!studentId || editing || current.j !== 'Ziyadah') return { ...current, s: studentId };
+    const previous = latestZiyadah(studentId);
+    if (!previous) return { ...current, s: studentId };
+    const lastPage = endPage(previous);
+    if (lastPage >= 20) return { ...current, s: studentId, h: 1, h_akhir: 1 };
+    const nextPage = Math.max(1, lastPage + 1);
+    return { ...current, s: studentId, juz: Number(previous.juz), h: nextPage, h_akhir: nextPage };
+  });
+  const chooseType = (type) => setF((current) => {
+    if (editing || type !== 'Ziyadah' || !current.s) return { ...current, j: type };
+    const previous = latestZiyadah(current.s);
+    if (!previous) return { ...current, j: type, h: 1, h_akhir: 1 };
+    const lastPage = endPage(previous);
+    if (lastPage >= 20) return { ...current, j: type, h: 1, h_akhir: 1 };
+    const nextPage = Math.max(1, lastPage + 1);
+    return { ...current, j: type, juz: Number(previous.juz), h: nextPage, h_akhir: nextPage };
+  });
+  const chooseJuz = (juz) => setF((current) => {
+    if (editing || current.j !== 'Ziyadah' || !current.s) return { ...current, juz };
+    const previous = latestZiyadah(current.s, juz);
+    const lastPage = endPage(previous);
+    const nextPage = previous && lastPage < 20 ? Math.max(1, lastPage + 1) : 1;
+    return { ...current, juz, h: nextPage, h_akhir: nextPage };
+  });
+  useEffect(() => {
+    if (!presetStudent || editing) return;
+    const previous = latestZiyadah(presetStudent.id);
+    if (!previous || endPage(previous) >= 20) return;
+    const nextPage = Math.max(1, endPage(previous) + 1);
+    setF((current) => current.s === String(presetStudent.id) && current.h === 1 && current.h_akhir === 1
+      ? { ...current, juz: Number(previous.juz), h: nextPage, h_akhir: nextPage }
+      : current);
+  }, [presetStudent?.id, rows]);
   const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
   useEffect(() => { setPage((current) => Math.min(current, pageCount)); }, [pageCount]);
   const pageRows = rows.slice((page - 1) * pageSize, page * pageSize);
   const set = (k) => (v) => setF((current) => ({ ...current, [k]: v }));
+  const lastForJuz = f.s ? latestZiyadah(f.s, f.juz) : null;
+  const studentLast = f.s ? latestZiyadah(f.s) : null;
+  const suggestedPage = lastForJuz ? endPage(lastForJuz) + 1 : 1;
+  const ziyadahHint = lastForJuz && endPage(lastForJuz) >= 20
+    ? `Ziyadah di juz ${f.juz} sudah sampai halaman 20. Pilih juz berikutnya dan mulai dari halaman 1.`
+    : !lastForJuz && studentLast && endPage(studentLast) >= 20
+      ? 'Ziyadah terakhir sudah sampai halaman 20. Pilih juz berikutnya dan mulai dari halaman 1.'
+      : `Saran halaman mulai: ${suggestedPage}. Urutan diisi otomatis, tetapi masih bisa diubah.`;
   const submit = async () => {
     const s = santri.find((x) => String(x.id) === String(f.s));
     if (!s) return window.toast('Pilih santri dari daftar');
@@ -149,15 +196,16 @@ export function SetoranPage({ santri, rows, onAdd, onUpdate, onDelete, pre }) {
   };
   return (<>
     <div className="card pad"><h2>{editing ? 'Edit Setoran' : 'Input Setoran'}</h2>
-      <label>Santri</label><StudentPicker santri={santri} value={f.s} onChange={set('s')} />
+      <label>Santri</label><StudentPicker santri={santri} value={f.s} onChange={chooseStudent} />
       <label>Waktu & tanggal</label><div className="auto"><Clock size={16} /><b>{now.toLocaleString('id-ID', { dateStyle: 'full', timeStyle: 'short' })}</b><small>Otomatis, tidak bisa diubah</small></div>
-      <label>Jenis setoran</label><select value={f.j} onChange={(e) => set('j')(e.target.value)}><option>Ziyadah</option><option>Murajaah</option></select>
-      <div className="two"><div><label>Juz</label><select value={f.juz} onChange={(e) => set('juz')(+e.target.value)}>{range(1, 30).map((n) => <option key={n}>{n}</option>)}</select></div>
+      <label>Jenis setoran</label><select value={f.j} onChange={(e) => chooseType(e.target.value)}><option>Ziyadah</option><option>Murajaah</option></select>
+      <div className="two"><div><label>Juz</label><select value={f.juz} onChange={(e) => chooseJuz(+e.target.value)}>{range(1, 30).map((n) => <option key={n}>{n}</option>)}</select></div>
         <div><label>Halaman mulai</label><select value={f.h} onChange={(e) => {
           const h = +e.target.value;
           setF({ ...f, h, h_akhir: Math.max(h, f.h_akhir) });
         }}>{range(1, 20).map((n) => <option key={n}>{n}</option>)}</select></div></div>
       <label>Halaman sampai</label><select value={f.h_akhir} onChange={(e) => set('h_akhir')(+e.target.value)}>{range(f.h, 20).map((n) => <option key={n}>{n}</option>)}</select>
+      {f.j === 'Ziyadah' && !editing && <small className="ziyadah-hint" role="status">{ziyadahHint}</small>}
       <label>Penilaian: <b>{LBL[f.r]}</b></label><Stars value={f.r} onChange={set('r')} />
       <label>Catatan (opsional)</label><input value={f.c} onChange={(e) => set('c')(e.target.value)} />
       <button className="gb pri" disabled={busy} onClick={submit}>{busy ? 'Menyimpan…' : editing ? 'Simpan Perubahan' : 'Simpan Setoran'}</button>

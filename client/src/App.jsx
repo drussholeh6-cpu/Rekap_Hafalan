@@ -7,7 +7,7 @@ const ROLE_LABEL = { developer: 'Super Admin', admin: 'Admin', ustadz: "Mustami'
 const TITLE = { dash: 'Dashboard', setoran: 'Input Setoran', ujian: 'Ujian Hafalan', laporan: 'Laporan Setoran', users: 'Pengguna & Akses', data: 'Santri & Import', institutions: 'Lembaga', log: 'Log Sistem' };
 const INFO = {
   new: ['Apa yang baru', ['Waktu setoran dicatat otomatis oleh sistem dan tidak bisa diubah', 'Laporan statistik: jumlah santri yang setor per hari dan rata-rata halaman per setoran', 'Laporan Setoran menyediakan pencarian dan riwayat per santri', "Admin dapat mengatur akses Mustami'/ah di Pengguna & Akses"]],
-  guideU: ['Panduan aplikasi', ['Buka Input Setoran, lalu pilih santri bimbingan Anda', 'Pilih jenis setoran, juz, dan rentang halaman mulai-sampai', 'Simpan. Waktu tercatat otomatis', 'Catat tasmi\u2019 dan ujian di menu Ujian Hafalan']],
+  guideU: ['Panduan aplikasi', ['Buka Input Setoran, lalu pilih santri bimbingan Anda', 'Pilih jenis setoran, juz, dan rentang halaman mulai-sampai', 'Untuk Ziyadah, aplikasi menyarankan halaman lanjutan dari setoran sebelumnya; halaman tetap bisa diubah', 'Simpan. Waktu tercatat otomatis', 'Catat tasmi\u2019 dan ujian di menu Ujian Hafalan']],
   guideA: ['Panduan aplikasi', ["Tambah atau impor Mustami'/ah di Pengguna & Akses", "Impor santri dari template Excel di Santri & Import, lalu tinjau pratinjau sebelum menyimpan", 'Pantau laporan harian di Dashboard']],
 };
 const groups = (role) => [
