@@ -86,6 +86,11 @@ function ImportDialog({ title, onClose, busy, children }) {
 export function Stars({ value, onChange }) {
   return <div className="stars">{[1, 2, 3, 4, 5].map((i) => <button type="button" key={i} className={i <= value ? 'on' : ''} onClick={() => onChange(i)}>★</button>)}</div>;
 }
+function Seg({ opts, value, onChange }) {
+  return <div className="seg">{opts.map((option) => (
+    <button type="button" key={option} className={value === option ? 'on' : ''} onClick={() => onChange(option)}>{option}</button>
+  ))}</div>;
+}
 const pageRange = (row) => row.h_akhir != null && row.h_akhir !== row.h ? `${row.h}-${row.h_akhir}` : String(row.h);
 
 function useNow() { const [n, setN] = useState(new Date()); useEffect(() => { const i = setInterval(() => setN(new Date()), 20000); return () => clearInterval(i); }, []); return n; }
