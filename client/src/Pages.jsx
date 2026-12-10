@@ -233,7 +233,7 @@ export function UjianPage({ santri, rows, onAdd, institution }) {
       ...current,
       criteriaScores: Object.fromEntries(criteria.map((criterion) => [
         criterion.key,
-        current.criteriaScores?.[criterion.key] ?? 4,
+        current.criteriaScores?.[criterion.key] ?? Math.min(4, criterion.max),
       ])),
     }));
   }, [JSON.stringify(criteria)]);
@@ -242,23 +242,35 @@ export function UjianPage({ santri, rows, onAdd, institution }) {
     criteriaScores: { ...current.criteriaScores, [key]: value },
   }));
   return (<>
-    <div className="card pad"><h2>Ujian Hafalan</h2>
-      <div className="two"><div><label>Santri</label><StudentPicker santri={santri} value={f.s} onChange={set('s')} /></div>
-        <div><label>Tanggal ujian</label><input type="date" value={f.t} onChange={(e) => set('t')(e.target.value)} /></div>
-        <div><label>Jenis</label><select value={f.jn} onChange={(e) => set('jn')(e.target.value)}><option>Tasmi'</option><option>Ujian Kenaikan Juz</option><option>Ujian Akhir</option></select></div>
-        <div><label>Juz</label><select value={f.juz} onChange={(e) => set('juz')(+e.target.value)}>{range(1, 30).map((n) => <option key={n}>{n}</option>)}</select></div></div>
-      {criteria.map((criterion) => <div key={criterion.key}>
-        <label>{criterion.label}</label>
-        {criterion.max <= 5
-          ? <Stars value={f.criteriaScores[criterion.key] || 0} onChange={(value) => setScore(criterion.key, value)} />
-          : <input type="number" min="0" max={criterion.max} value={f.criteriaScores[criterion.key] ?? 0}
-              onChange={(event) => setScore(criterion.key, Math.max(0, Math.min(criterion.max, Number(event.target.value))))} />}
-        {criterion.max > 5 && <small>Rentang nilai 0–{criterion.max}</small>}
-      </div>)}
-      <label>Status</label><Seg opts={['Lulus', 'Mengulang']} value={f.st} onChange={set('st')} />
-      <button className="gb pri" onClick={() => f.s
-        ? onAdd({ ...f, s: +f.s, kl: f.criteriaScores.kelancaran ?? f.kl, tj: f.criteriaScores.tajwid ?? f.tj })
-        : window.toast('Pilih santri')}>Simpan Hasil Ujian</button></div>
+    <section className="card pad exam-form">
+      <div className="exam-section-head"><div><h2>Input Hasil Ujian</h2><small>Isi identitas ujian, nilai tiap kriteria, dan status secara manual.</small></div></div>
+      <div className="exam-main-grid">
+        <div className="exam-field"><label>Santri</label><StudentPicker santri={santri} value={f.s} onChange={set('s')} /></div>
+        <div className="exam-field"><label>Tanggal ujian</label><input type="date" value={f.t} onChange={(event) => set('t')(event.target.value)} /></div>
+        <div className="exam-field"><label>Jenis ujian</label><select value={f.jn} onChange={(event) => set('jn')(event.target.value)}><option>Tasmi'</option><option>Ujian Kenaikan Juz</option><option>Ujian Akhir</option></select></div>
+        <div className="exam-field"><label>Juz</label><select value={f.juz} onChange={(event) => set('juz')(+event.target.value)}>{range(1, 30).map((n) => <option key={n}>{n}</option>)}</select></div>
+      </div>
+      <div className="exam-score-section">
+        <div className="exam-section-head"><div><h3>Nilai Penilaian</h3><small>Masukkan angka dari 0 sampai nilai maksimum setiap kriteria.</small></div></div>
+        <div className="exam-score-grid">
+          {criteria.map((criterion) => <div className="exam-score-field" key={criterion.key}>
+            <label htmlFor={`exam-score-${criterion.key}`}>{criterion.label}</label>
+            <div className="exam-number-wrap">
+              <input id={`exam-score-${criterion.key}`} type="number" min="0" max={criterion.max} step="1"
+                value={f.criteriaScores[criterion.key] ?? 0}
+                onChange={(event) => setScore(criterion.key, event.target.value === ''
+                  ? ''
+                  : Math.max(0, Math.min(criterion.max, Number(event.target.value))))} />
+              <span>/ {criterion.max}</span>
+            </div>
+          </div>)}
+        </div>
+      </div>
+      <div className="exam-status-field"><label>Status ujian</label><Seg opts={['Lulus', 'Mengulang']} value={f.st} onChange={set('st')} /></div>
+      <button className="gb pri exam-submit" onClick={() => f.s
+        ? onAdd({ ...f, s: +f.s, kl: Number(f.criteriaScores.kelancaran ?? f.kl), tj: Number(f.criteriaScores.tajwid ?? f.tj) })
+        : window.toast('Pilih santri')}>Simpan Hasil Ujian</button>
+    </section>
   </>);
 }
 
@@ -1102,36 +1114,43 @@ export function InstitutionsPage({ role, institutionId, call, reload, onInstitut
         <label>Telepon</label><input value={selected.phone || ''} onChange={(event) => setSelected((current) => ({ ...current, phone: event.target.value }))} />
         <label>Alamat</label><textarea value={selected.address || ''} onChange={(event) => setSelected((current) => ({ ...current, address: event.target.value }))} />
         <label>URL logo</label><input value={selected.logo_url || ''} onChange={(event) => setSelected((current) => ({ ...current, logo_url: event.target.value }))} />
-        <h3>Kriteria Penilaian Ujian</h3>
-        {(selected.exam_criteria || []).map((criterion, index) => <div className="two" key={`${criterion.key}-${index}`}>
-          <div><label>Nama kriteria</label><input value={criterion.label}
-            onChange={(event) => setSelected((current) => ({
-              ...current,
-              exam_criteria: current.exam_criteria.map((item, itemIndex) => itemIndex === index
-                ? { ...item, label: event.target.value }
-                : item),
-            }))} /></div>
-          <div><label>Nilai maksimum</label><input type="number" min="1" max="100" value={criterion.max}
-            onChange={(event) => setSelected((current) => ({
-              ...current,
-              exam_criteria: current.exam_criteria.map((item, itemIndex) => itemIndex === index
-                ? { ...item, max: Math.max(1, Math.min(100, Number(event.target.value) || 1)) }
-                : item),
-            }))} /></div>
-          <button type="button" className="gb sm danger" disabled={selected.exam_criteria.length <= 1}
-            onClick={() => setSelected((current) => ({
-              ...current,
-              exam_criteria: current.exam_criteria.filter((_, itemIndex) => itemIndex !== index),
-            }))}>Hapus</button>
-        </div>)}
-        {selected.exam_criteria.length < 20 && <button type="button" className="gb sm" onClick={() => setSelected((current) => ({
-          ...current,
-          exam_criteria: [...(current.exam_criteria || []), {
-            key: `kriteria-${(current.exam_criteria || []).length + 1}`,
-            label: 'Kriteria baru',
-            max: 5,
-          }],
-        }))}>+ Tambah kriteria</button>}
+        <section className="exam-criteria-settings">
+          <div className="exam-section-head">
+            <div><h3>Kriteria Penilaian Ujian</h3><small>Atur nama kriteria dan nilai maksimalnya (1–100).</small></div>
+            <span className="exam-criteria-count">{selected.exam_criteria.length} kriteria</span>
+          </div>
+          <div className="exam-criteria-list">
+            {(selected.exam_criteria || []).map((criterion, index) => <div className="exam-criterion-row" key={`${criterion.key}-${index}`}>
+              <div><label>Nama kriteria</label><input value={criterion.label}
+                onChange={(event) => setSelected((current) => ({
+                  ...current,
+                  exam_criteria: current.exam_criteria.map((item, itemIndex) => itemIndex === index
+                    ? { ...item, label: event.target.value }
+                    : item),
+                }))} /></div>
+              <div><label>Nilai maksimum</label><input type="number" min="1" max="100" value={criterion.max}
+                onChange={(event) => setSelected((current) => ({
+                  ...current,
+                  exam_criteria: current.exam_criteria.map((item, itemIndex) => itemIndex === index
+                    ? { ...item, max: Math.max(1, Math.min(100, Number(event.target.value) || 1)) }
+                    : item),
+                }))} /></div>
+              <button type="button" className="gb sm danger exam-remove-criterion" disabled={selected.exam_criteria.length <= 1}
+                onClick={() => setSelected((current) => ({
+                  ...current,
+                  exam_criteria: current.exam_criteria.filter((_, itemIndex) => itemIndex !== index),
+                }))}>Hapus</button>
+            </div>)}
+          </div>
+          {selected.exam_criteria.length < 20 && <button type="button" className="gb sm" onClick={() => setSelected((current) => ({
+            ...current,
+            exam_criteria: [...(current.exam_criteria || []), {
+              key: `kriteria-${(current.exam_criteria || []).length + 1}`,
+              label: 'Kriteria baru',
+              max: 5,
+            }],
+          }))}>+ Tambah kriteria</button>}
+        </section>
         <button className="gb pri" disabled={busy} onClick={save}>{busy ? 'Menyimpan…' : 'Simpan Pengaturan'}</button>
       </>}
     </div>
