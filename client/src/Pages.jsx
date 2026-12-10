@@ -182,6 +182,10 @@ export function UjianPage({ santri, rows, onAdd }) {
 }
 
 export function DataPage({ santri, mustami, call, reload }) {
+  const [groupFilter, setGroupFilter] = useState('all');
+  const [teacherFilter, setTeacherFilter] = useState('all');
+  const [selectedSantri, setSelectedSantri] = useState([]);
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
   const [manual, setManual] = useState({ n: '', group: '', gender: '', u: '' });
   const [manualBusy, setManualBusy] = useState(false);
@@ -214,6 +218,37 @@ export function DataPage({ santri, mustami, call, reload }) {
     } catch (error) {
       window.toast(error.message || 'Gagal menghapus santri');
     }
+  };
+  const groups = [...new Set(santri.map((student) => student.group || student.k).filter(Boolean))].sort();
+  const filteredSantri = santri.filter((student) => (groupFilter === 'all' || (student.group || student.k || '') === groupFilter)
+    && (teacherFilter === 'all' || (student.u || '') === teacherFilter));
+  const allVisibleSelected = filteredSantri.length > 0 && filteredSantri.every((student) => selectedSantri.includes(student.id));
+  const toggleVisibleSantri = (checked) => {
+    const visibleIds = new Set(filteredSantri.map((student) => student.id));
+    setSelectedSantri((current) => checked
+      ? [...new Set([...current, ...visibleIds])]
+      : current.filter((id) => !visibleIds.has(id)));
+  };
+  const deleteSelectedSantri = async () => {
+    const targets = filteredSantri.filter((student) => selectedSantri.includes(student.id));
+    if (!targets.length || !window.confirm(`Hapus ${targets.length} santri yang dipilih? Santri yang memiliki riwayat setoran/ujian akan dipertahankan.`)) return;
+    setDeleteBusy(true);
+    const failed = [];
+    let deleted = 0;
+    for (const student of targets) {
+      try {
+        await call(`/api/santri/${student.id}`, { method: 'DELETE' });
+        deleted++;
+      } catch (error) {
+        failed.push({ id: student.id, error: error.message || 'Gagal menghapus santri.' });
+      }
+    }
+    await reload();
+    setSelectedSantri(failed.map((item) => item.id));
+    setDeleteBusy(false);
+    window.toast(failed.length
+      ? `${deleted} santri dihapus; ${failed.length} gagal: ${failed[0].error}`
+      : `${deleted} santri berhasil dihapus`);
   };
   const readFile = async (event) => {
     const file = event.target.files?.[0];
@@ -294,8 +329,12 @@ export function DataPage({ santri, mustami, call, reload }) {
     <div className="card pad bar"><div className="import-page-heading"><h2>Data Santri</h2><small>Kelola daftar peserta dan pembagian kelompok.</small></div>
       <button type="button" className="gb" onClick={() => setManualOpen(true)}><Plus size={15} /> Tambah Santri Manual</button>
       <button type="button" className="gb pri" onClick={() => { setImportError(''); setPreview([]); setImportOpen(true); }}><Upload size={15} /> Import Santri dari Excel</button></div>
-    <div className="card pad"><h2>Mapping Santri ke Mustami'/ah</h2><Table head={['Santri', 'Kelompok', 'Jenis Kelamin', "Mustami'/ah", 'Aksi']}
-      rows={santri.map((s) => [s.n, s.group || s.k || '', s.gender || 'Belum diisi', <select key={`teacher-${s.id}`} value={s.u || ''} onChange={async (event) => {
+    <div className="card pad bar grouping-tools"><label><span>Kelompok</span><select value={groupFilter} onChange={(event) => { setGroupFilter(event.target.value); setSelectedSantri([]); }}><option value="all">Semua kelompok</option>{groups.map((group) => <option key={group} value={group}>{group}</option>)}</select></label>
+      <label><span>Mustami'/ah</span><select value={teacherFilter} onChange={(event) => { setTeacherFilter(event.target.value); setSelectedSantri([]); }}><option value="all">Semua Mustami'/ah</option>{mustami.map((user) => <option key={user.id} value={user.id}>{user.n}</option>)}</select></label>
+      <div className="grouping-selection"><small>{filteredSantri.length} santri ditampilkan</small><button type="button" className="gb sm danger" disabled={!selectedSantri.some((id) => filteredSantri.some((student) => student.id === id)) || deleteBusy} onClick={deleteSelectedSantri}>{deleteBusy ? 'Menghapus…' : `Hapus pilihan (${filteredSantri.filter((student) => selectedSantri.includes(student.id)).length})`}</button></div></div>
+    <div className="card pad"><h2>Mapping Santri ke Mustami'/ah</h2><Table head={[<label className="table-check" key="select"><input type="checkbox" aria-label="Pilih semua santri yang tampil" checked={allVisibleSelected} onChange={(event) => toggleVisibleSantri(event.target.checked)} /></label>, 'Santri', 'Kelompok', 'Jenis Kelamin', "Mustami'/ah", 'Aksi']}
+      rows={filteredSantri.map((s) => [<input type="checkbox" key={`select-${s.id}`} aria-label={`Pilih ${s.n}`} checked={selectedSantri.includes(s.id)} onChange={(event) => setSelectedSantri((current) => event.target.checked ? [...new Set([...current, s.id])] : current.filter((id) => id !== s.id))} />,
+        s.n, s.group || s.k || '', s.gender || 'Belum diisi', <select key={`teacher-${s.id}`} value={s.u || ''} onChange={async (event) => {
         try { await call(`/api/santri/${s.id}`, { method: 'PATCH', body: JSON.stringify({ u: event.target.value }) }); await reload(); }
         catch (error) { window.toast(error.message || "Gagal mengubah Mustami'/ah"); }
       }}><option value="">Belum ada</option>{mustami.map((u) => <option key={u.id} value={u.id}>{u.n}{u.on ? '' : ' (nonaktif)'}</option>)}</select>,
@@ -328,11 +367,11 @@ export function DataPage({ santri, mustami, call, reload }) {
 }
 
 export function Table({ head, rows }) {
-  return <div className="tw"><table><thead><tr>{head.map((h) => <th key={h}>{h}</th>)}</tr></thead><tbody>
+  return <div className="tw"><table><thead><tr>{head.map((h, index) => <th key={typeof h === 'string' ? h : index}>{h}</th>)}</tr></thead><tbody>
     {rows.length ? rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c}</td>)}</tr>) : <tr><td colSpan={head.length}>Belum ada data</td></tr>}</tbody></table></div>;
 }
 
-export function LoginPage({ onLogin, notice }) {
+export function LoginPage({ onLogin, notice, onRegister }) {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -367,17 +406,239 @@ export function LoginPage({ onLogin, notice }) {
         </div>
         {error && <p className="login-error" role="alert">{error}</p>}
         <button className="gb pri login-submit" disabled={busy}><LogIn size={16} />{busy ? 'Memeriksa…' : 'Masuk'}</button>
+        {onRegister && <button type="button" className="gb login-submit" onClick={onRegister}>Daftar Lembaga Baru</button>}
       </form>
     </div>
   );
 }
 
+export function ActivationPage({ onActivate }) {
+  const [password, setPassword] = useState('');
+  const [confirmation, setConfirmation] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const submit = async (event) => {
+    event.preventDefault();
+    setError('');
+    if (password.length < 8) return setError('Password minimal 8 karakter.');
+    if (password !== confirmation) return setError('Konfirmasi password tidak sama.');
+    setBusy(true);
+    try {
+      await onActivate(password);
+    } catch (activationError) {
+      setError(activationError.message || 'Aktivasi akun gagal. Minta superadmin mengirim undangan baru.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return <div className="login-shell"><form className="card login-card" onSubmit={submit}>
+    <span className="login-mark"><ShieldCheck size={23} /></span>
+    <h1>Aktivasi Admin</h1>
+    <p className="mu">Buat password untuk mengaktifkan akun admin lembaga.</p>
+    <label htmlFor="activation-password">Password baru</label>
+    <input id="activation-password" type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} minLength={8} required />
+    <label htmlFor="activation-confirmation">Konfirmasi password</label>
+    <input id="activation-confirmation" type="password" autoComplete="new-password" value={confirmation} onChange={(event) => setConfirmation(event.target.value)} minLength={8} required />
+    {error && <p className="login-error" role="alert">{error}</p>}
+    <button className="gb pri login-submit" disabled={busy}>{busy ? 'Mengaktifkan…' : 'Simpan Password'}</button>
+  </form></div>;
+}
+
+export function InstitutionRegistrationPage({ onClose }) {
+  const [form, setForm] = useState({
+    institutionName: '',
+    institutionPhone: '',
+    institutionAddress: '',
+    dashboardName: '',
+    applicantName: '',
+    applicantEmail: '',
+    applicantPhone: '',
+  });
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const set = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
+  const submit = async (event) => {
+    event.preventDefault();
+    setBusy(true); setError(''); setMessage('');
+    try {
+      const response = await fetch('/api/institutions/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(form),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Pendaftaran gagal.');
+      setMessage(result.message);
+      setForm({ institutionName: '', institutionPhone: '', institutionAddress: '', dashboardName: '', applicantName: '', applicantEmail: '', applicantPhone: '' });
+    } catch (submitError) {
+      setError(submitError.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return <div className="login-shell"><form className="card login-card" onSubmit={submit}>
+    <span className="login-mark"><ShieldCheck size={23} /></span>
+    <h1>Daftar Lembaga</h1>
+    <p className="mu">Lengkapi data lembaga. Pendaftaran akan diperiksa oleh superadmin.</p>
+    <label>Nama lembaga</label><input value={form.institutionName} onChange={set('institutionName')} required />
+    <label>Nama dashboard</label><input value={form.dashboardName} onChange={set('dashboardName')} placeholder="Opsional" />
+    <label>Nomor telepon lembaga</label><input value={form.institutionPhone} onChange={set('institutionPhone')} placeholder="Contoh: 081234567890" required />
+    <label>Alamat lembaga</label><textarea value={form.institutionAddress} onChange={set('institutionAddress')} />
+    <label>Nama pendaftar</label><input value={form.applicantName} onChange={set('applicantName')} required />
+    <label>Email pendaftar</label><input type="email" value={form.applicantEmail} onChange={set('applicantEmail')} required />
+    <label>Nomor telepon pendaftar</label><input value={form.applicantPhone} onChange={set('applicantPhone')} placeholder="Opsional" />
+    {error && <p className="login-error" role="alert">{error}</p>}
+    {message && <p className="login-error" role="status">{message}</p>}
+    <button className="gb pri login-submit" disabled={busy}>{busy ? 'Mengirim…' : 'Kirim Pendaftaran'}</button>
+    <button type="button" className="gb login-submit" onClick={onClose}>Kembali ke Login</button>
+  </form></div>;
+}
+
+export function InstitutionsPage({ role, institutionId, call, reload, onInstitutionUpdated }) {
+  const [institutions, setInstitutions] = useState([]);
+  const [registrations, setRegistrations] = useState([]);
+  const [selected, setSelected] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    Promise.all([
+      call('/api/institutions'),
+      role === 'developer' ? call('/api/institutions/registrations') : Promise.resolve([]),
+    ]).then(([institutionRows, registrationRows]) => {
+      setInstitutions(institutionRows);
+      setRegistrations(registrationRows);
+      setSelected(institutionRows.find((institution) => institution.id === institutionId) || institutionRows[0] || null);
+    }).catch((error) => window.toast(error.message || 'Gagal memuat lembaga'));
+  }, [call, institutionId, role]);
+
+  const approve = async (registration) => {
+    if (!window.confirm(`Setujui pendaftaran ${registration.institution_name}?`)) return;
+    setBusy(true);
+    try {
+      await call(`/api/institutions/registrations/${registration.id}/approve`, { method: 'PATCH' });
+      window.toast('Lembaga disetujui. Email aktivasi dikirim lewat Supabase.');
+      const [nextRegistrations, nextInstitutions] = await Promise.all([
+        call('/api/institutions/registrations'),
+        call('/api/institutions'),
+      ]);
+      setRegistrations(nextRegistrations);
+      setInstitutions(nextInstitutions);
+      await reload();
+    } catch (error) {
+      window.toast(error.message || 'Gagal menyetujui lembaga');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const reject = async (registration) => {
+    const reason = window.prompt(`Alasan menolak ${registration.institution_name}:`);
+    if (!reason) return;
+    setBusy(true);
+    try {
+      await call(`/api/institutions/registrations/${registration.id}/reject`, {
+        method: 'PATCH',
+        body: JSON.stringify({ reason }),
+      });
+      window.toast('Pendaftaran ditolak');
+      setRegistrations(await call('/api/institutions/registrations'));
+    } catch (error) {
+      window.toast(error.message || 'Gagal menolak lembaga');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const save = async () => {
+    if (!selected) return;
+    setBusy(true);
+    try {
+      const updated = await call(`/api/institutions/${selected.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          name: selected.name,
+          dashboardName: selected.dashboard_name,
+          phone: selected.phone,
+          address: selected.address,
+          logoUrl: selected.logo_url,
+          primaryColor: selected.primary_color,
+          secondaryColor: selected.secondary_color,
+          backgroundColor: selected.background_color,
+        }),
+      });
+      setSelected(updated);
+      setInstitutions((current) => current.map((institution) => institution.id === updated.id ? updated : institution));
+      onInstitutionUpdated(updated);
+      window.toast('Pengaturan lembaga tersimpan');
+    } catch (error) {
+      window.toast(error.message || 'Gagal menyimpan pengaturan');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const pending = registrations.filter((registration) => registration.status === 'pending');
+  return <>
+    {role === 'developer' && <div className="card pad">
+      <h2>Pendaftaran Lembaga</h2>
+      <Table head={['Lembaga', 'Pendaftar', 'Email', 'Telepon', 'Status', 'Aksi']} rows={pending.map((registration) => [
+        registration.institution_name,
+        registration.applicant_name,
+        registration.applicant_email,
+        registration.institution_phone,
+        registration.status,
+        <span className="acts" key={registration.id}>
+          <button className="gb sm" disabled={busy} onClick={() => approve(registration)}>Setujui</button>
+          <button className="gb sm danger" disabled={busy} onClick={() => reject(registration)}>Tolak</button>
+        </span>,
+      ])} />
+    </div>}
+    {role === 'developer' && <div className="card pad">
+      <h2>Daftar Lembaga</h2>
+      <Table head={['Lembaga', 'Slug', 'Nama dashboard', 'Status', 'Aksi']} rows={institutions.map((institution) => [
+        institution.name,
+        institution.slug,
+        institution.dashboard_name,
+        institution.status,
+        <button type="button" className="gb sm" key={institution.id} onClick={() => setSelected(institution)}>Pengaturan</button>,
+      ])} />
+    </div>}
+    <div className="card pad">
+      <h2>Pengaturan Lembaga</h2>
+      {role === 'developer' && institutions.length > 1 && <label>Lembaga
+        <select value={selected?.id || ''} onChange={(event) => setSelected(institutions.find((institution) => institution.id === event.target.value) || null)}>
+          {institutions.map((institution) => <option key={institution.id} value={institution.id}>{institution.name}</option>)}
+        </select>
+      </label>}
+      {selected && <>
+        <label>Nama lembaga</label><input value={selected.name || ''} onChange={(event) => setSelected((current) => ({ ...current, name: event.target.value }))} />
+        <label>Nama dashboard</label><input value={selected.dashboard_name || ''} onChange={(event) => setSelected((current) => ({ ...current, dashboard_name: event.target.value }))} />
+        <label>Telepon</label><input value={selected.phone || ''} onChange={(event) => setSelected((current) => ({ ...current, phone: event.target.value }))} />
+        <label>Alamat</label><textarea value={selected.address || ''} onChange={(event) => setSelected((current) => ({ ...current, address: event.target.value }))} />
+        <label>URL logo</label><input value={selected.logo_url || ''} onChange={(event) => setSelected((current) => ({ ...current, logo_url: event.target.value }))} />
+        <div className="two">
+          <div><label>Warna utama</label><input type="color" value={selected.primary_color || '#0f766e'} onChange={(event) => setSelected((current) => ({ ...current, primary_color: event.target.value }))} /></div>
+          <div><label>Warna sekunder</label><input type="color" value={selected.secondary_color || '#14b8a6'} onChange={(event) => setSelected((current) => ({ ...current, secondary_color: event.target.value }))} /></div>
+        </div>
+        <label>Warna latar</label><input type="color" value={selected.background_color || '#f8fafc'} onChange={(event) => setSelected((current) => ({ ...current, background_color: event.target.value }))} />
+        <button className="gb pri" disabled={busy} onClick={save}>{busy ? 'Menyimpan…' : 'Simpan Pengaturan'}</button>
+      </>}
+    </div>
+  </>;
+}
+
 const fmt = (d) => new Date(d).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
 export function UsersPage({ users, call, reload }) {
   const [q, setQ] = useState(''); const [fl, setFl] = useState('all'); const [ed, setEd] = useState(null); const [del, setDel] = useState(null);
+  const [selectedUsers, setSelectedUsers] = useState([]); const [deleteUsersBusy, setDeleteUsersBusy] = useState(false);
   const [importOpen, setImportOpen] = useState(false); const [importPreview, setImportPreview] = useState([]);
   const [importError, setImportError] = useState(''); const [importBusy, setImportBusy] = useState(false);
   const rows = users.filter((u) => (`${u.n} ${u.username || ''}`).toLowerCase().includes(q.toLowerCase()) && (fl === 'all' || (fl === 'on') === u.on));
+  const selectableRows = rows.filter((user) => user.hasLogin);
+  const allVisibleUsersSelected = selectableRows.length > 0 && selectableRows.every((user) => selectedUsers.includes(user.id));
+  const toggleVisibleUsers = (checked) => {
+    const visibleIds = new Set(selectableRows.map((user) => user.id));
+    setSelectedUsers((current) => checked
+      ? [...new Set([...current, ...visibleIds])]
+      : current.filter((id) => !visibleIds.has(id)));
+  };
   const save = async () => {
     const username = ed.username.trim().toLowerCase();
     if (ed.n.trim().length < 2) return window.toast('Isi nama lengkap Mustami’/ah');
@@ -399,6 +660,27 @@ export function UsersPage({ users, call, reload }) {
       await call(`/api/users/${u.id}`, { method: 'DELETE' });
       setDel(null); reload(); window.toast("Akun Mustami'/ah dihapus");
     } catch (e) { window.toast(e.message || 'Gagal menghapus akun'); }
+  };
+  const removeSelectedUsers = async () => {
+    const targets = selectableRows.filter((user) => selectedUsers.includes(user.id));
+    if (!targets.length || !window.confirm(`Hapus ${targets.length} akun Mustami'/ah yang dipilih? Data santri tetap disimpan, tetapi pembimbingnya akan dikosongkan.`)) return;
+    setDeleteUsersBusy(true);
+    const failed = [];
+    let deleted = 0;
+    for (const user of targets) {
+      try {
+        await call(`/api/users/${user.id}`, { method: 'DELETE' });
+        deleted++;
+      } catch (error) {
+        failed.push({ id: user.id, error: error.message || "Gagal menghapus akun Mustami'/ah." });
+      }
+    }
+    await reload();
+    setSelectedUsers(failed.map((item) => item.id));
+    setDeleteUsersBusy(false);
+    window.toast(failed.length
+      ? `${deleted} akun dihapus; ${failed.length} gagal: ${failed[0].error}`
+      : `${deleted} akun Mustami'/ah berhasil dihapus`);
   };
   const readImportFile = async (event) => {
     const file = event.target.files?.[0];
@@ -510,12 +792,14 @@ export function UsersPage({ users, call, reload }) {
     }
   };
   return (<>
-    <div className="card pad bar"><label className="search"><Search size={15} /><input placeholder="Cari nama atau username…" value={q} onChange={(e) => setQ(e.target.value)} /></label>
-      <select className="fsel" value={fl} onChange={(e) => setFl(e.target.value)}><option value="all">Semua akses</option><option value="on">Akses aktif</option><option value="off">Akses nonaktif</option></select>
+    <div className="card pad bar"><label className="search"><Search size={15} /><input placeholder="Cari nama atau username…" value={q} onChange={(e) => { setQ(e.target.value); setSelectedUsers([]); }} /></label>
+      <select className="fsel" value={fl} onChange={(e) => { setFl(e.target.value); setSelectedUsers([]); }}><option value="all">Semua akses</option><option value="on">Akses aktif</option><option value="off">Akses nonaktif</option></select>
+      <button type="button" className="gb sm danger" disabled={!selectableRows.some((user) => selectedUsers.includes(user.id)) || deleteUsersBusy} onClick={removeSelectedUsers}>{deleteUsersBusy ? 'Menghapus…' : `Hapus pilihan (${selectableRows.filter((user) => selectedUsers.includes(user.id)).length})`}</button>
       <button type="button" className="gb" onClick={() => { setImportError(''); setImportPreview([]); setImportOpen(true); }}><Upload size={15} /> Import Excel</button>
       <button className="gb pri" onClick={() => setEd({ n: '', username: '', password: '' })}><Plus size={16} /> Tambah Mustami'/ah</button></div>
     <p className="mu">Setiap Mustami'/ah masuk menggunakan username dan password yang dibuat Admin; akses nonaktif langsung memblokir login.</p>
-    <div className="card pad"><Table head={['Nama Lengkap', 'Username', 'Santri', 'Akun', 'Akses', 'Dibuat', 'Aksi']} rows={rows.map((u) => [u.n, u.username || u.n.toLowerCase(), u.santri,
+    <div className="card pad"><Table head={[<label className="table-check" key="select"><input type="checkbox" aria-label="Pilih semua akun yang tampil" checked={allVisibleUsersSelected} onChange={(event) => toggleVisibleUsers(event.target.checked)} /></label>, 'Nama Lengkap', 'Username', 'Santri', 'Akun', 'Akses', 'Dibuat', 'Aksi']} rows={rows.map((u) => [<input type="checkbox" key={`select-${u.id}`} aria-label={`Pilih ${u.n}`} disabled={!u.hasLogin} checked={selectedUsers.includes(u.id)} onChange={(event) => setSelectedUsers((current) => event.target.checked ? [...new Set([...current, u.id])] : current.filter((id) => id !== u.id))} />,
+      u.n, u.username || u.n.toLowerCase(), u.santri,
       u.hasLogin ? <em key="login">Siap login</em> : <em className="red" key="login">Belum dibuat</em>,
       <button key="s" role="switch" aria-checked={u.on} aria-label={`Akses ${u.n}`} className={`sw ${u.on ? 'on' : ''}`} onClick={() => toggle(u)} disabled={!u.hasLogin}><i /></button>, fmt(u.t),
       del === u.id ? <span className="acts" key="d"><button className="gb sm" onClick={() => rm(u)}>Hapus akun</button><button className="gb sm" onClick={() => setDel(null)}>Batal</button></span>

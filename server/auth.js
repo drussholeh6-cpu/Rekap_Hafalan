@@ -46,7 +46,7 @@ async function authRequest(resource, options = {}) {
 
 function profileQuery(filters) {
   const params = new URLSearchParams({
-    select: 'id,nama,username,email,role,aktif,app_user_id,created_at',
+    select: 'id,nama,username,email,role,aktif,app_user_id,institution_id,created_at',
     limit: '1',
     ...filters,
   });
@@ -61,6 +61,7 @@ function publicProfile(profile) {
     role: profile.role,
     aktif: profile.aktif,
     app_user_id: profile.app_user_id || profile.id,
+    institution_id: profile.institution_id,
   };
 }
 
@@ -75,12 +76,13 @@ async function getProfileByUsername(username) {
   return data?.[0] || null;
 }
 
-export async function listUstadzProfiles() {
+export async function listUstadzProfiles(institutionId) {
   const params = new URLSearchParams({
-    select: 'id,nama,username,email,role,aktif,app_user_id,created_at',
+    select: 'id,nama,username,email,role,aktif,app_user_id,institution_id,created_at',
     role: 'eq.ustadz',
     order: 'nama.asc',
   });
+  if (institutionId) params.set('institution_id', `eq.${institutionId}`);
   const { data } = await supabaseRequest(`profiles?${params}`);
   return data || [];
 }
@@ -90,6 +92,7 @@ export async function authenticateAccessToken(accessToken) {
   const user = await authRequest('user', { accessToken });
   const profile = await getProfileById(user.id);
   if (!profile || !profile.aktif) throw new SupabaseAuthError(403, 'Akun Anda belum diaktifkan. Silakan konfirmasi kepada pihak pondok.');
+  if (!profile.institution_id) throw new SupabaseAuthError(403, 'Akun belum ditautkan ke lembaga. Minta superadmin memperbaiki profil.');
   return { ...profile, app_user_id: profile.app_user_id || profile.id };
 }
 
@@ -114,6 +117,7 @@ export async function login(identifier, password) {
   });
   const profile = await getProfileById(session.user.id);
   if (!profile || !profile.aktif) throw new SupabaseAuthError(403, 'Akun Anda belum diaktifkan. Silakan konfirmasi kepada pihak pondok.');
+  if (!profile.institution_id) throw new SupabaseAuthError(403, 'Akun belum ditautkan ke lembaga. Minta superadmin memperbaiki profil.');
   if (loginId.includes('@') && profile.role === 'ustadz') {
     throw new SupabaseAuthError(403, "Akun Mustami'/ah masuk menggunakan nama sebagai username.");
   }
@@ -134,12 +138,14 @@ export async function refreshLoginSession(refreshToken) {
   if (typeof refreshToken !== 'string' || !refreshToken) {
     throw new SupabaseAuthError(400, 'Sesi login tidak valid. Silakan masuk kembali.');
   }
+
   const session = await authRequest('token?grant_type=refresh_token', {
     method: 'POST',
     body: { refresh_token: refreshToken },
   });
   const profile = await getProfileById(session.user.id);
   if (!profile || !profile.aktif) throw new SupabaseAuthError(403, 'Akun Anda belum diaktifkan. Silakan konfirmasi kepada pihak pondok.');
+  if (!profile.institution_id) throw new SupabaseAuthError(403, 'Akun belum ditautkan ke lembaga. Minta superadmin memperbaiki profil.');
   return {
     access_token: session.access_token,
     refresh_token: session.refresh_token,
@@ -148,7 +154,100 @@ export async function refreshLoginSession(refreshToken) {
   };
 }
 
-export async function createUstadzAccount({ nama, username: inputUsername, password, appUserId }) {
+export async function inviteInstitutionAdmin({ email, name, institutionId, redirectTo }) {
+  if (!authConfigReady()) throw new SupabaseAuthError(503, 'Login belum dikonfigurasi. Isi kredensial Supabase di .env.');
+  const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+  const normalizedName = typeof name === 'string' ? name.trim() : '';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+    throw new SupabaseAuthError(400, 'Email admin tidak valid.');
+  }
+  if (!normalizedName || !institutionId || !redirectTo) {
+    throw new SupabaseAuthError(400, 'Data undangan admin tidak lengkap.');
+  }
+
+  const existingProfileParams = new URLSearchParams({
+    select: 'id',
+    email: `eq.${normalizedEmail}`,
+    limit: '1',
+  });
+  const { data: existingProfiles } = await supabaseRequest(`profiles?${existingProfileParams}`);
+  if (existingProfiles?.length) throw new SupabaseAuthError(409, 'Email tersebut sudah terdaftar sebagai pengguna.');
+
+  const inviteParams = new URLSearchParams({ redirect_to: redirectTo });
+  const invitedUser = await authRequest(`invite?${inviteParams}`, {
+    method: 'POST',
+    admin: true,
+    body: {
+      email: normalizedEmail,
+      data: { nama: normalizedName, institution_id: institutionId },
+    },
+  });
+  const userId = invitedUser.user?.id || invitedUser.id;
+  if (!userId) throw new Error('Supabase tidak mengembalikan ID akun undangan.');
+
+  try {
+    await supabaseRequest('profiles', {
+      method: 'POST',
+      headers: { Prefer: 'return=representation' },
+      body: JSON.stringify({
+        id: userId,
+        nama: normalizedName,
+        email: normalizedEmail,
+        role: 'admin',
+        aktif: true,
+        institution_id: institutionId,
+        app_user_id: userId,
+      }),
+    });
+  } catch (error) {
+    try {
+      await authRequest(`admin/users/${encodeURIComponent(userId)}`, { method: 'DELETE', admin: true });
+    } catch (cleanupError) {
+      console.error('Gagal membersihkan akun undangan yang profilnya gagal dibuat:', cleanupError);
+    }
+    throw error;
+  }
+
+  return { userId };
+}
+
+export async function activateInvitedAdmin(accessToken, password) {
+  if (!authConfigReady()) throw new SupabaseAuthError(503, 'Login belum dikonfigurasi. Isi kredensial Supabase di .env.');
+  if (typeof password !== 'string' || password.length < 8) {
+    throw new SupabaseAuthError(400, 'Password minimal 8 karakter.');
+  }
+  if (typeof accessToken !== 'string' || !accessToken) {
+    throw new SupabaseAuthError(401, 'Tautan aktivasi tidak valid atau sudah kedaluwarsa.');
+  }
+
+  const user = await authRequest('user', { accessToken });
+  const profile = await getProfileById(user.id);
+  if (!profile || !profile.aktif || profile.role !== 'admin' || !profile.institution_id) {
+    throw new SupabaseAuthError(403, 'Akun ini tidak memiliki undangan admin lembaga yang aktif.');
+  }
+  const institutionParams = new URLSearchParams({
+    select: 'id',
+    id: `eq.${profile.institution_id}`,
+    status: 'eq.approved',
+    limit: '1',
+  });
+  const { data: institutions } = await supabaseRequest(`institutions?${institutionParams}`);
+  if (!institutions?.length) throw new SupabaseAuthError(403, 'Lembaga belum disetujui atau sudah dinonaktifkan.');
+
+  await authRequest(`admin/users/${encodeURIComponent(user.id)}`, {
+    method: 'PUT',
+    admin: true,
+    body: { password },
+  });
+  return login(profile.email, password);
+}
+
+export async function deleteInvitedInstitutionAdmin(userId) {
+  if (!userId) return;
+  await authRequest(`admin/users/${encodeURIComponent(userId)}`, { method: 'DELETE', admin: true });
+}
+
+export async function createUstadzAccount({ nama, username: inputUsername, password, appUserId, institutionId }) {
   if (!authConfigReady()) throw new SupabaseAuthError(503, 'Login belum dikonfigurasi. Isi kredensial Supabase di .env.');
   const username = typeof inputUsername === 'string' ? inputUsername.trim().toLowerCase() : '';
   if (!/^[a-z0-9._-]{3,40}$/.test(username)) {
@@ -184,6 +283,7 @@ export async function createUstadzAccount({ nama, username: inputUsername, passw
         role: 'ustadz',
         aktif: true,
         app_user_id: appUserId,
+        institution_id: institutionId,
       }),
     });
     return data[0];
@@ -199,22 +299,29 @@ export async function createUstadzAccount({ nama, username: inputUsername, passw
   }
 }
 
-export async function setUstadzAccountActive(appUserId, aktif) {
-  const params = new URLSearchParams({ app_user_id: `eq.${appUserId}`, role: 'eq.ustadz' });
-  await supabaseRequest(`profiles?${params}`, {
+export async function setUstadzAccountActive(appUserId, aktif, institutionId) {
+  const params = new URLSearchParams({
+    select: 'id,nama,username,aktif,app_user_id,created_at',
+    app_user_id: `eq.${appUserId}`,
+    role: 'eq.ustadz',
+  });
+  if (institutionId) params.set('institution_id', `eq.${institutionId}`);
+  const { data } = await supabaseRequest(`profiles?${params}`, {
     method: 'PATCH',
-    headers: { Prefer: 'return=minimal' },
+    headers: { Prefer: 'return=representation' },
     body: JSON.stringify({ aktif }),
   });
+  return data?.[0] || null;
 }
 
-export async function deleteUstadzAccount(appUserId) {
+export async function deleteUstadzAccount(appUserId, institutionId) {
   const params = new URLSearchParams({
     select: 'id',
     app_user_id: `eq.${appUserId}`,
     role: 'eq.ustadz',
     limit: '1',
   });
+  if (institutionId) params.set('institution_id', `eq.${institutionId}`);
   const { data } = await supabaseRequest(`profiles?${params}`);
   if (!data?.[0]) return;
   await authRequest(`admin/users/${data[0].id}`, { method: 'DELETE', admin: true });

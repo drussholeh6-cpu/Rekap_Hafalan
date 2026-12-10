@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState, useCallback } from 'react';
-import { BookOpen, LayoutDashboard, PenLine, GraduationCap, Users, UserCheck, Layers, Database, ScrollText, LogOut, Menu, Check, Sparkles } from 'lucide-react';
+import { BookOpen, LayoutDashboard, PenLine, GraduationCap, Users, UserCheck, Layers, Database, ScrollText, LogOut, Menu, Check, Sparkles, Sun, Moon } from 'lucide-react';
 import Chart, { Bars } from './Chart.jsx';
-import { SetoranPage, UjianPage, DataPage, UsersPage, LogPage, LoginPage, Table, stars } from './Pages.jsx';
+import { SetoranPage, UjianPage, DataPage, UsersPage, LogPage, LoginPage, ActivationPage, InstitutionRegistrationPage, InstitutionsPage, Table, stars } from './Pages.jsx';
 
 const ROLE_LABEL = { developer: 'Super Admin', admin: 'Admin', ustadz: "Mustami'/ah" };
-const TITLE = { dash: 'Dashboard', setoran: 'Input Setoran', ujian: 'Ujian Hafalan', users: 'Pengguna & Akses', data: 'Santri & Import', log: 'Log Sistem' };
+const TITLE = { dash: 'Dashboard', setoran: 'Input Setoran', ujian: 'Ujian Hafalan', users: 'Pengguna & Akses', data: 'Santri & Import', institutions: 'Lembaga', log: 'Log Sistem' };
 const INFO = {
   new: ['Apa yang baru', ['Waktu setoran dicatat otomatis oleh sistem dan tidak bisa diubah', 'Laporan statistik: jumlah santri yang setor per hari dan rata-rata halaman per setoran', "Admin dapat mengatur akses Mustami'/ah di Pengguna & Akses"]],
   guideU: ['Panduan aplikasi', ['Buka Input Setoran, lalu pilih santri bimbingan Anda', 'Pilih jenis setoran, juz, dan rentang halaman mulai-sampai', 'Simpan. Waktu tercatat otomatis', 'Catat tasmi\u2019 dan ujian di menu Ujian Hafalan']],
@@ -12,7 +12,7 @@ const INFO = {
 };
 const groups = (role) => [
   ['Utama', [['dash', LayoutDashboard]]], ['Hafalan', [['setoran', PenLine], ['ujian', GraduationCap]]],
-  ...(role !== 'ustadz' ? [['Pengelolaan', [['users', Users], ['data', Database]]]] : []),
+  ...(role !== 'ustadz' && role !== 'santri' ? [['Pengelolaan', [['users', Users], ['data', Database], ['institutions', Users]]]] : []),
   ...(role === 'developer' ? [['Sistem', [['log', ScrollText]]]] : []),
 ];
 const ymd = (d) => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
@@ -25,16 +25,28 @@ const circ = 2 * Math.PI * 34;
 export default function App() {
   const [auth, setAuth] = useState(null); const [authLoading, setAuthLoading] = useState(true);
   const [loginNotice, setLoginNotice] = useState('');
+  const [activationToken, setActivationToken] = useState(() => {
+    const fragment = new URLSearchParams(window.location.hash.slice(1));
+    return fragment.get('type') === 'invite' ? fragment.get('access_token') || '' : '';
+  });
+  const [registrationView, setRegistrationView] = useState(false);
+  const [institution, setInstitution] = useState(null);
+  const [theme, setTheme] = useState(() => localStorage.getItem('hafalanku-theme') === 'dark' ? 'dark' : 'light');
   const role = auth?.profile?.role; const [page, setPage] = useState('dash'); const [side, setSide] = useState(false);
   const [santri, setSantri] = useState([]); const [setoran, setSetoran] = useState([]); const [ujian, setUjian] = useState([]); const [users, setUsers] = useState([]);
   const [blocked, setBlocked] = useState(false); const [msg, setMsg] = useState(''); const [pre, setPre] = useState('');
   const [dashGroup, setDashGroup] = useState('all'); const [dashMustami, setDashMustami] = useState('all');
   const [range, setRange] = useState(7); const [active, setActive] = useState(6); const [info, setInfo] = useState(null);
   useEffect(() => { window.toast = (m) => { setMsg(m); clearTimeout(window.__t); window.__t = setTimeout(() => setMsg(''), 2400); }; }, []);
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem('hafalanku-theme', theme);
+  }, [theme]);
 
   useEffect(() => {
     let active = true;
     const restore = async () => {
+      if (activationToken) { setAuthLoading(false); return; }
       const saved = sessionStorage.getItem('hafalanku-session');
       if (!saved) { setAuthLoading(false); return; }
       try {
@@ -108,6 +120,22 @@ export default function App() {
     sessionStorage.setItem('hafalanku-session', JSON.stringify(result));
     setAuth(result);
   };
+  const activate = async (password) => {
+    const response = await fetch('/api/auth/activate', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${activationToken}`,
+      },
+      body: JSON.stringify({ password }),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Aktivasi akun gagal.');
+    sessionStorage.setItem('hafalanku-session', JSON.stringify(result));
+    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+    setActivationToken('');
+    setAuth(result);
+  };
   const signOut = () => {
     sessionStorage.removeItem('hafalanku-session');
     setAuth(null); setSantri([]); setSetoran([]); setUjian([]); setUsers([]);
@@ -116,6 +144,28 @@ export default function App() {
     .then(([a, b, c, d]) => { setBlocked(false); setSantri(a); setSetoran(b); setUjian(c); setUsers(d); })
     .catch((r) => { if (r && r.status === 403 && role === 'ustadz') { setBlocked(true); setSantri([]); setSetoran([]); setUjian([]); } }), [call, role]);
   useEffect(() => { if (auth) { reload(); setPage('dash'); setSide(false); } }, [auth?.profile?.id, reload]);
+  useEffect(() => {
+    if (!auth) return;
+    call('/api/institutions')
+      .then((rows) => {
+        const selected = rows.find((item) => item.id === auth.profile.institution_id) || rows[0] || null;
+        setInstitution(selected);
+        if (selected) {
+          document.documentElement.style.setProperty('--institution-primary', selected.primary_color || '#0f766e');
+          document.documentElement.style.setProperty('--institution-secondary', selected.secondary_color || '#14b8a6');
+          document.documentElement.style.setProperty('--institution-background', selected.background_color || '#f8fafc');
+        }
+      })
+      .catch(() => setInstitution(null));
+  }, [auth?.profile?.id, auth?.profile?.institution_id, call]);
+  const onInstitutionUpdated = (updated) => {
+    if (updated.id === auth?.profile?.institution_id) {
+      setInstitution(updated);
+      document.documentElement.style.setProperty('--institution-primary', updated.primary_color || '#0f766e');
+      document.documentElement.style.setProperty('--institution-secondary', updated.secondary_color || '#14b8a6');
+      document.documentElement.style.setProperty('--institution-background', updated.background_color || '#f8fafc');
+    }
+  };
 
   // Optimistic UI: tampil dulu, kirim ke server (waktu setoran diisi server), batalkan jika gagal
   const add = (kind, setter, list) => async (row) => {
@@ -179,12 +229,20 @@ export default function App() {
   const guide = INFO[role === 'ustadz' ? 'guideU' : 'guideA'];
 
   if (authLoading) return <div className="login-shell"><p className="mu">Memeriksa sesi…</p></div>;
-  if (!auth) return <LoginPage onLogin={signIn} notice={loginNotice} />;
+  if (!auth) return <>
+    <button type="button" className="gb sm theme-toggle login-theme-toggle" aria-label={`Aktifkan mode ${theme === 'dark' ? 'terang' : 'gelap'}`} title={`Mode ${theme === 'dark' ? 'terang' : 'gelap'}`}
+      onClick={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}<span>{theme === 'dark' ? 'Terang' : 'Gelap'}</span></button>
+    {activationToken
+      ? <ActivationPage onActivate={activate} />
+      : registrationView
+      ? <InstitutionRegistrationPage onClose={() => setRegistrationView(false)} />
+      : <LoginPage onLogin={signIn} notice={loginNotice} onRegister={() => setRegistrationView(true)} />}
+  </>;
 
   return (
     <div className="app">
       <aside className={`side ${side ? 'open' : ''}`}>
-        <div className="sb"><span className="lg"><BookOpen size={18} /></span><b>HafalanKu</b></div>
+        <div className="sb"><span className="lg"><BookOpen size={18} /></span><b>{institution?.dashboard_name || 'HafalanKu'}</b></div>
         <nav>{groups(role).map(([g, items]) => <div className="grp" key={g}><small>{g}</small>
           {items.map(([k, I]) => <button key={k} className={`ni ${page === k ? 'on' : ''}`} onClick={() => go(k)}><I size={18} />{TITLE[k]}</button>)}</div>)}</nav>
         <div className="prof">
@@ -195,10 +253,12 @@ export default function App() {
       {side && <div className="scrim" onClick={() => setSide(false)} />}
 
       <div className="mainw">
-        <div className="mtop"><button className="gb ic" aria-label="Buka menu" onClick={() => setSide(true)}><Menu size={18} /></button><b>HafalanKu</b></div>
+        <div className="mtop"><button className="gb ic" aria-label="Buka menu" onClick={() => setSide(true)}><Menu size={18} /></button><b>{institution?.dashboard_name || 'HafalanKu'}</b></div>
         <main className="page">
           <div className="ph"><div><h1>{page === 'dash' ? `Selamat datang, ${auth.profile.nama}` : TITLE[page]}</h1>{page === 'dash' && <small>{ROLE_LABEL[role]} · {role === 'ustadz' ? `${santri.length} santri bimbingan` : 'Semua kelompok'}</small>}</div>
-            {page === 'dash' && !blocked && <div className="acts"><button className="gb sm" onClick={() => setInfo(INFO.new)}><Sparkles size={15} /> Apa yang baru</button><button className="gb sm" onClick={() => setInfo(guide)}><BookOpen size={15} /> Panduan aplikasi</button></div>}</div>
+            <div className="acts header-actions">{page === 'dash' && !blocked && <><button className="gb sm" onClick={() => setInfo(INFO.new)}><Sparkles size={15} /> Apa yang baru</button><button className="gb sm" onClick={() => setInfo(guide)}><BookOpen size={15} /> Panduan aplikasi</button></>}
+              <button type="button" className="gb sm theme-toggle" aria-label={`Aktifkan mode ${theme === 'dark' ? 'terang' : 'gelap'}`} title={`Mode ${theme === 'dark' ? 'terang' : 'gelap'}`}
+                onClick={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}<span>{theme === 'dark' ? 'Terang' : 'Gelap'}</span></button></div></div>
           {blocked ? <section className="card pad"><h2>Akses menunggu persetujuan</h2><p className="mu">Akun Mustami'/ah Anda belum diaktifkan. Silakan konfirmasi kepada pihak pondok agar akses dapat dibuka.</p></section> : <>
             {page === 'dash' && <>
             {role !== 'ustadz' && <div className="card pad bar dash-filters"><label><span>Kelompok</span><select value={dashGroup} onChange={(event) => setDashGroup(event.target.value)}><option value="all">Semua kelompok</option>{dashboardGroups.map((group) => <option key={group} value={group}>{group}</option>)}</select></label>
@@ -233,6 +293,7 @@ export default function App() {
             {page === 'ujian' && <UjianPage santri={santri} rows={ujian} onAdd={add('ujian', setUjian, ujian)} />}
             {page === 'users' && <UsersPage users={users} call={call} reload={reload} />}
             {page === 'data' && <DataPage santri={santri} mustami={users} call={call} reload={reload} />}
+            {page === 'institutions' && <InstitutionsPage role={role} institutionId={auth.profile.institution_id} call={call} reload={reload} onInstitutionUpdated={onInstitutionUpdated} />}
             {page === 'log' && <LogPage call={call} />}
           </>}
         </main>

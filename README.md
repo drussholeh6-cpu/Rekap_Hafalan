@@ -5,18 +5,21 @@
 
 Peran: Super Admin (developer), Admin, dan Mustami'/ah. Setiap peran masuk dengan akun masing-masing.
 Admin membuat akun Mustami'/ah dan mengatur aksesnya di menu "Pengguna & Akses". Data santri maupun akun Mustami'/ah dapat diimpor memakai template Excel (.xlsx); keduanya menampilkan pratinjau sebelum disimpan.
-Santri dan setoran disimpan di Supabase saat konfigurasi Supabase tersedia. Data contoh pengguna dan ujian masih dikelola di memori oleh `server/core.js`. Apps Script mengambil setoran baru dan perubahan setoran secara berkala untuk Google Sheets.
+Data santri, setoran, ujian, akun, dan lembaga tersimpan di Supabase; data contoh pada `server/core.js` hanya menjadi fallback/demo. Apps Script mengambil setoran baru dan perubahan setoran secara berkala untuk Google Sheets.
 
 ## Menyimpan rekap setoran di Supabase dan Google Sheets
 1. Di Supabase, buka SQL Editor dan jalankan `supabase/schema.sql`.
 2. Matikan pendaftaran publik di pengaturan Supabase Auth. Di **Authentication > Users**, developer membuat akun email/password untuk dirinya dan setiap Admin, lalu pastikan email sudah dikonfirmasi. Setelah masing-masing user dibuat, daftarkan perannya di SQL Editor dengan mengganti email dan nama:
 
    ```sql
-   insert into public.profiles (id, nama, email, role, aktif)
-   select id, 'Nama Developer', email, 'developer', true
-   from auth.users where email = 'developer@example.com'
+   insert into public.profiles (id, nama, email, role, aktif, institution_id)
+   select u.id, 'Nama Developer', u.email, 'developer', true, i.id
+   from auth.users u
+   cross join public.institutions i
+   where u.email = 'developer@example.com' and i.slug = 'lembaga-utama'
    on conflict (id) do update
-     set nama = excluded.nama, email = excluded.email, role = excluded.role, aktif = true;
+     set nama = excluded.nama, email = excluded.email, role = excluded.role,
+         aktif = true, institution_id = excluded.institution_id;
    ```
 
    Untuk akun Admin, jalankan query yang sama dengan nama admin dan ganti `'developer'` menjadi `'admin'`. Hanya akun yang diberi profil ini yang dapat masuk.
@@ -33,17 +36,28 @@ Santri dan setoran disimpan di Supabase saat konfigurasi Supabase tersedia. Data
 - Admin membuat akun Mustami'/ah di **Pengguna & Akses** dengan nama lengkap, username unik, dan password (minimal 8 karakter). Username 3–40 karakter tanpa spasi; gunakan huruf, angka, titik, garis bawah, atau tanda hubung. Mustami'/ah login menggunakan username dan password tersebut.
 - Akun Mustami'/ah yang belum aktif perlu dikonfirmasi kepada pihak pondok; admin dapat mengaktifkannya di **Pengguna & Akses**.
 - Di **Dashboard**, Admin dapat memfilter ringkasan berdasarkan kelompok dan Mustami'/ah.
-- **Santri & Import** menyediakan tambah santri manual, pemetaan pembimbing, serta import Excel: unduh template, isi **Nama Santri**, **Kelompok**, **Jenis Kelamin** (Laki-laki/Perempuan), dan **Nama Mustami'/ah**, lalu tinjau pratinjau. Santri hanya dapat dihapus jika belum memiliki riwayat setoran atau ujian.
+- **Santri & Import** menyediakan tambah santri manual, pemetaan pembimbing, serta import Excel: unduh template, isi **Nama Santri**, **Kelompok**, **Jenis Kelamin** (Laki-laki/Perempuan), dan **Nama Mustami'/ah**, lalu tinjau pratinjau. Daftar santri dapat difilter berdasarkan kelompok/Mustami'/ah dan dihapus sekaligus; santri yang memiliki riwayat setoran atau ujian tetap dipertahankan.
+- **Pengguna & Akses** mendukung pemilihan dan penghapusan beberapa akun Mustami'/ah sekaligus. Santri tetap tersimpan dan dilepas dari pembimbing yang dihapus.
 - **Input Setoran** menyediakan pencarian santri melalui dropdown, rentang halaman mulai–sampai, riwayat berpaginasi, dan aksi edit/hapus setoran.
+- Tombol di pojok halaman beralih antara mode terang/gelap dan mengingat pilihan pada browser.
 - Impor akun tersedia di **Pengguna & Akses**: unduh template Excel, isi **Nama Lengkap**, **Username**, dan **Password**, lalu tinjau pratinjau sebelum disimpan. Password minimal 8 karakter. File template berisi password; simpan dan bagikan dengan aman.
 - Impor menggunakan file Excel (`.xlsx`). Jalankan ulang `supabase/schema.sql` untuk menerapkan migrasi kolom `kelas` ke `kelompok` dan menambahkan halaman akhir setoran; data kelompok lama tetap dipertahankan, sedangkan jenis kelamin yang belum tercatat tetap kosong.
 - Backend memeriksa token Supabase dan role profil di setiap endpoint.
 
 File `.env` diabaikan Git.
 
+## Pendaftaran dan aktivasi lembaga
+- Jalankan `supabase/schema.sql` untuk membuat tabel lembaga/pendaftaran, mengisi `institution_id` pada data lama, dan menerapkan kebijakan pemisahan data.
+- Isi `PUBLIC_APP_URL` dengan URL aplikasi yang benar-benar digunakan, misalnya `http://localhost:5173` untuk lokal atau URL Vercel untuk produksi. URL ini dipakai sebagai tujuan tautan aktivasi; jangan mengandalkan host dari permintaan pengguna.
+- Di Supabase **Authentication > URL Configuration**, tambahkan URL aplikasi tersebut ke daftar redirect yang diizinkan. Di **Authentication > SMTP Settings**, konfigurasikan SMTP produksi agar email undangan/pembuatan password dapat dikirim dan tidak bergantung pada batas email uji Supabase.
+- Calon lembaga mengirim formulir **Daftar Lembaga** dari halaman login. Superadmin meninjau permohonan di **Lembaga**, lalu dapat menyetujui (membuat lembaga dan mengirim undangan admin melalui Supabase Auth) atau menolak dengan alasan.
+- Admin yang disetujui membuka tautan undangan dari email dan membuat password minimal 8 karakter. Setelah aktivasi berhasil, akun langsung masuk ke dashboard lembaganya. Gunakan template email undangan Supabase yang tetap menyertakan tautan konfirmasi (`{{ .ConfirmationURL }}`).
+- Superadmin dapat melihat daftar lembaga dan mengubah nama dashboard, logo, serta warna utama/sekunder/latar. Admin lembaga hanya dapat mengubah pengaturan lembaganya sendiri.
+- Setiap endpoint baca/tulis data lembaga membatasi kueri dengan `institution_id`; data ujian juga disimpan di Supabase, bukan state contoh bersama di memori. Uji batas pemisahan kueri dengan `npm --prefix server test`.
+
 ## Deploy ke Vercel
 - Import repository ini sebagai satu Vercel project. `vercel.json` mendefinisikan service `client` (Vite) dan `server` (Express).
 - `/api/*` diarahkan ke service `server`; semua path lainnya diarahkan ke `client`. Frontend memanggil API lewat path relatif `/api`, jadi keduanya memakai domain yang sama.
-- Tambahkan `SUPABASE_URL`, `SUPABASE_ANON_KEY`, dan `SUPABASE_SERVICE_ROLE_KEY` pada Project Settings > Environment Variables di Vercel. Jangan menaruh Supabase service-role key di variabel `VITE_*` atau frontend.
+- Tambahkan `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, dan `PUBLIC_APP_URL` pada Project Settings > Environment Variables di Vercel. Jangan menaruh Supabase service-role key di variabel `VITE_*` atau frontend.
 - Tidak ada binding antar-service: browser memanggil public route `/api/*`, sedangkan server hanya mengakses Supabase dan layanan Apps Script terkait.
 - Untuk mencoba routing multi-service secara lokal, gunakan `vercel dev`.

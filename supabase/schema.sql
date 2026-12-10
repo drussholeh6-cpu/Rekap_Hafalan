@@ -109,3 +109,352 @@ alter table public.profiles enable row level security;
 alter table public.santri enable row level security;
 alter table public.setoran enable row level security;
 alter table public.ujian enable row level security;
+
+-- ============================================================
+-- Multi-lembaga / multi-admin
+-- ============================================================
+
+create table if not exists public.institutions (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  slug text not null unique,
+  dashboard_name text not null,
+  logo_url text,
+  primary_color text not null default '#0f766e',
+  secondary_color text not null default '#14b8a6',
+  background_color text not null default '#f8fafc',
+  phone text,
+  address text,
+  status text not null default 'approved'
+    check (status in ('pending', 'approved', 'rejected', 'suspended')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.institutions
+  add column if not exists dashboard_name text;
+alter table public.institutions
+  add column if not exists logo_url text;
+alter table public.institutions
+  add column if not exists primary_color text;
+alter table public.institutions
+  add column if not exists secondary_color text;
+alter table public.institutions
+  add column if not exists background_color text;
+alter table public.institutions
+  add column if not exists phone text;
+alter table public.institutions
+  add column if not exists address text;
+
+update public.institutions
+set
+  dashboard_name = coalesce(dashboard_name, name),
+  primary_color = coalesce(primary_color, '#0f766e'),
+  secondary_color = coalesce(secondary_color, '#14b8a6'),
+  background_color = coalesce(background_color, '#f8fafc')
+where
+  dashboard_name is null
+  or primary_color is null
+  or secondary_color is null
+  or background_color is null;
+
+alter table public.institutions alter column dashboard_name set not null;
+alter table public.institutions alter column primary_color set not null;
+alter table public.institutions alter column secondary_color set not null;
+alter table public.institutions alter column background_color set not null;
+
+insert into public.institutions (name, slug, dashboard_name, status)
+values ('Lembaga Utama', 'lembaga-utama', 'HafalanKu', 'approved')
+on conflict (slug) do nothing;
+
+alter table public.profiles add column if not exists institution_id uuid
+  references public.institutions (id) on update cascade on delete restrict;
+alter table public.santri add column if not exists institution_id uuid
+  references public.institutions (id) on update cascade on delete restrict;
+alter table public.setoran add column if not exists institution_id uuid
+  references public.institutions (id) on update cascade on delete restrict;
+alter table public.ujian add column if not exists institution_id uuid
+  references public.institutions (id) on update cascade on delete restrict;
+
+do $$
+declare
+  default_institution_id uuid;
+begin
+  select id into default_institution_id
+  from public.institutions
+  where slug = 'lembaga-utama';
+
+  update public.profiles
+  set institution_id = default_institution_id
+  where institution_id is null;
+
+  update public.santri
+  set institution_id = default_institution_id
+  where institution_id is null;
+
+  update public.setoran
+  set institution_id = default_institution_id
+  where institution_id is null;
+
+  update public.ujian
+  set institution_id = default_institution_id
+  where institution_id is null;
+end $$;
+
+alter table public.profiles alter column institution_id set not null;
+alter table public.santri alter column institution_id set not null;
+alter table public.setoran alter column institution_id set not null;
+alter table public.ujian alter column institution_id set not null;
+
+-- Role tambahan aman untuk tahapan berikutnya.
+alter table public.profiles drop constraint if exists profiles_role_check;
+alter table public.profiles
+  add constraint profiles_role_check
+  check (role in ('developer', 'admin', 'admin_pembantu', 'ustadz', 'santri'));
+
+create table if not exists public.institution_registrations (
+  id uuid primary key default gen_random_uuid(),
+  institution_name text not null,
+  institution_phone text not null,
+  institution_address text,
+  dashboard_name text,
+  applicant_name text not null,
+  applicant_email text not null,
+  applicant_phone text,
+  status text not null default 'pending'
+    check (status in ('pending', 'approved', 'rejected')),
+  rejection_reason text,
+  reviewed_by uuid references auth.users (id),
+  institution_id uuid references public.institutions (id),
+  reviewed_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+create unique index if not exists institution_registrations_pending_email_idx
+  on public.institution_registrations (lower(applicant_email))
+  where status = 'pending';
+
+create table if not exists public.activity_logs (
+  id bigint generated by default as identity primary key,
+  institution_id uuid references public.institutions (id) on delete cascade,
+  actor_id uuid references auth.users (id),
+  action text not null,
+  details jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.deleted_setoran (
+  id uuid primary key,
+  institution_id uuid not null references public.institutions (id) on delete cascade,
+  original_data jsonb not null,
+  deleted_by uuid references auth.users (id),
+  deleted_at timestamptz not null default now(),
+  restore_deadline timestamptz not null default now() + interval '30 days'
+);
+
+create index if not exists institutions_status_idx on public.institutions (status);
+create index if not exists profiles_institution_idx on public.profiles (institution_id);
+create index if not exists santri_institution_idx on public.santri (institution_id);
+create index if not exists setoran_institution_t_idx on public.setoran (institution_id, t desc);
+create index if not exists ujian_institution_t_idx on public.ujian (institution_id, t desc);
+create index if not exists registrations_status_created_idx
+  on public.institution_registrations (status, created_at desc);
+create index if not exists activity_institution_created_idx
+  on public.activity_logs (institution_id, created_at desc);
+
+alter table public.institutions enable row level security;
+alter table public.institution_registrations enable row level security;
+alter table public.activity_logs enable row level security;
+alter table public.deleted_setoran enable row level security;
+
+create or replace function public.current_user_profile()
+returns public.profiles
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select p.*
+  from public.profiles p
+  where p.id = auth.uid()
+  limit 1
+$$;
+
+create or replace function public.is_super_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.profiles p
+    where p.id = auth.uid() and p.role = 'developer' and p.aktif
+  )
+$$;
+
+create or replace function public.current_institution_id()
+returns uuid
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select p.institution_id
+  from public.profiles p
+  where p.id = auth.uid()
+  limit 1
+$$;
+
+-- Superadmin dapat mengelola lembaga. Admin lembaga hanya melihat lembaganya.
+drop policy if exists institutions_superadmin_all on public.institutions;
+create policy institutions_superadmin_all
+on public.institutions
+for all
+to authenticated
+using (public.is_super_admin())
+with check (public.is_super_admin());
+
+drop policy if exists institutions_member_select on public.institutions;
+create policy institutions_member_select
+on public.institutions
+for select
+to authenticated
+using (id = public.current_institution_id());
+
+drop policy if exists institutions_member_update on public.institutions;
+create policy institutions_member_update
+on public.institutions
+for update
+to authenticated
+using (
+  id = public.current_institution_id()
+  and exists (
+    select 1
+    from public.profiles p
+    where p.id = auth.uid()
+      and p.aktif
+      and p.role in ('admin', 'developer', 'admin_pembantu')
+  )
+)
+with check (
+  id = public.current_institution_id()
+  and exists (
+    select 1
+    from public.profiles p
+    where p.id = auth.uid()
+      and p.aktif
+      and p.role in ('admin', 'developer', 'admin_pembantu')
+  )
+);
+
+drop policy if exists profiles_superadmin_all on public.profiles;
+create policy profiles_superadmin_all
+on public.profiles
+for all
+to authenticated
+using (public.is_super_admin())
+with check (public.is_super_admin());
+
+drop policy if exists profiles_institution_select on public.profiles;
+create policy profiles_institution_select
+on public.profiles
+for select
+to authenticated
+using (institution_id = public.current_institution_id());
+
+drop policy if exists santri_superadmin_all on public.santri;
+create policy santri_superadmin_all
+on public.santri
+for all
+to authenticated
+using (public.is_super_admin())
+with check (public.is_super_admin());
+
+drop policy if exists santri_institution_all on public.santri;
+create policy santri_institution_all
+on public.santri
+for all
+to authenticated
+using (institution_id = public.current_institution_id())
+with check (institution_id = public.current_institution_id());
+
+drop policy if exists setoran_superadmin_all on public.setoran;
+create policy setoran_superadmin_all
+on public.setoran
+for all
+to authenticated
+using (public.is_super_admin())
+with check (public.is_super_admin());
+
+drop policy if exists setoran_institution_all on public.setoran;
+create policy setoran_institution_all
+on public.setoran
+for all
+to authenticated
+using (institution_id = public.current_institution_id())
+with check (institution_id = public.current_institution_id());
+
+drop policy if exists ujian_superadmin_all on public.ujian;
+create policy ujian_superadmin_all
+on public.ujian
+for all
+to authenticated
+using (public.is_super_admin())
+with check (public.is_super_admin());
+
+drop policy if exists ujian_institution_all on public.ujian;
+create policy ujian_institution_all
+on public.ujian
+for all
+to authenticated
+using (institution_id = public.current_institution_id())
+with check (institution_id = public.current_institution_id());
+
+drop policy if exists registrations_public_insert on public.institution_registrations;
+create policy registrations_public_insert
+on public.institution_registrations
+for insert
+to anon, authenticated
+with check (status = 'pending');
+
+drop policy if exists registrations_superadmin_all on public.institution_registrations;
+create policy registrations_superadmin_all
+on public.institution_registrations
+for all
+to authenticated
+using (public.is_super_admin())
+with check (public.is_super_admin());
+
+drop policy if exists activity_superadmin_all on public.activity_logs;
+create policy activity_superadmin_all
+on public.activity_logs
+for all
+to authenticated
+using (public.is_super_admin())
+with check (public.is_super_admin());
+
+drop policy if exists activity_institution_all on public.activity_logs;
+create policy activity_institution_all
+on public.activity_logs
+for all
+to authenticated
+using (institution_id = public.current_institution_id())
+with check (institution_id = public.current_institution_id());
+
+drop policy if exists deleted_superadmin_all on public.deleted_setoran;
+create policy deleted_superadmin_all
+on public.deleted_setoran
+for all
+to authenticated
+using (public.is_super_admin())
+with check (public.is_super_admin());
+
+drop policy if exists deleted_institution_all on public.deleted_setoran;
+create policy deleted_institution_all
+on public.deleted_setoran
+for all
+to authenticated
+using (institution_id = public.current_institution_id())
+with check (institution_id = public.current_institution_id());
