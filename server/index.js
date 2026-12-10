@@ -41,6 +41,55 @@ app.use(cors(), express.json());
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.join(__dirname, '../.env') });
 
+async function findApprovedInstitutionBySlug(slug) {
+  const params = new URLSearchParams({
+    slug: `eq.${slug}`,
+    status: 'eq.approved',
+    select: 'id,slug,name,dashboard_name,logo_url',
+    limit: '1',
+  });
+  const { data } = await supabaseRequest(`institutions?${params}`);
+  return data?.[0] || null;
+}
+
+app.get('/api/public/institutions/:slug', async (req, res) => {
+  try {
+    const institution = await findApprovedInstitutionBySlug(req.params.slug);
+    if (!institution) return res.status(404).json({ error: 'Link lembaga tidak ditemukan atau belum aktif.' });
+    return res.json(institution);
+  } catch (error) {
+    console.error('Gagal mencari lembaga dari link:', error);
+    return res.status(502).json({ error: 'Gagal memuat informasi lembaga.' });
+  }
+});
+
+app.get('/api/public/institutions/:slug/manifest.webmanifest', async (req, res) => {
+  try {
+    const institution = await findApprovedInstitutionBySlug(req.params.slug);
+    if (!institution) return res.status(404).json({ error: 'Link lembaga tidak ditemukan atau belum aktif.' });
+    const name = institution.dashboard_name || institution.name;
+    return res.type('application/manifest+json').json({
+      id: `/${institution.slug}/`,
+      name,
+      short_name: name.slice(0, 12),
+      description: `Aplikasi rekap hafalan ${institution.name}.`,
+      start_url: `/${institution.slug}`,
+      scope: '/',
+      display: 'standalone',
+      orientation: 'any',
+      background_color: '#f4efec',
+      theme_color: '#059669',
+      icons: [
+        { src: '/icons/app-icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+        { src: '/icons/app-icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+      ],
+    });
+  } catch (error) {
+    console.error('Gagal membuat manifest aplikasi lembaga:', error);
+    return res.status(502).json({ error: 'Gagal memuat manifest aplikasi lembaga.' });
+  }
+});
+
 app.post('/api/institutions/register', async (req, res) => {
   const body = req.body || {};
   const institutionName = typeof body.institutionName === 'string' ? body.institutionName.trim() : '';
@@ -107,7 +156,18 @@ app.post('/api/institutions/register', async (req, res) => {
 
 app.post('/api/auth/login', async (req, res) => {
   try {
+    const institutionSlug = typeof req.body?.institutionSlug === 'string'
+      ? req.body.institutionSlug.trim()
+      : '';
+    let linkedInstitution = null;
+    if (institutionSlug) {
+      linkedInstitution = await findApprovedInstitutionBySlug(institutionSlug);
+      if (!linkedInstitution) return res.status(404).json({ error: 'Link lembaga tidak ditemukan atau belum aktif.' });
+    }
     const session = await login(req.body?.identifier, req.body?.password);
+    if (linkedInstitution && session.profile.institution_id !== linkedInstitution.id) {
+      return res.status(403).json({ error: 'Akun ini bukan anggota lembaga pada link tersebut.' });
+    }
     return res.json(session);
   } catch (error) {
     const status = isSupabaseAuthError(error) ? error.status : 502;

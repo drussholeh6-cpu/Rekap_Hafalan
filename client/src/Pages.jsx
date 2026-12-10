@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Search, Trash2, Plus, X, Clock, LogIn, ShieldCheck, Eye, EyeOff, Download, Upload } from 'lucide-react';
+import { Search, Trash2, Plus, X, Clock, LogIn, ShieldCheck, Eye, EyeOff, Download, Upload, Copy } from 'lucide-react';
 
 const LBL = { 1: 'Perlu bimbingan', 2: 'Kurang lancar', 3: 'Cukup lancar', 4: 'Lancar', 5: 'Sangat lancar / Mutqin' };
 export const stars = (n) => '★'.repeat(n) + '☆'.repeat(5 - n);
@@ -859,7 +859,7 @@ export function Table({ head, rows }) {
     {rows.length ? rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c}</td>)}</tr>) : <tr><td colSpan={head.length}>Belum ada data</td></tr>}</tbody></table></div>;
 }
 
-export function LoginPage({ onLogin, notice, onRegister }) {
+export function LoginPage({ onLogin, notice, onRegister, institutionName }) {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -881,7 +881,7 @@ export function LoginPage({ onLogin, notice, onRegister }) {
     <div className="login-shell">
       <form className="card login-card" onSubmit={submit}>
         <span className="login-mark"><ShieldCheck size={23} /></span>
-        <h1>Masuk ke HafalanKu</h1>
+        <h1>Masuk ke {institutionName || 'HafalanKu'}</h1>
         <p className="mu">Mustami'/ah masuk dengan nama.</p>
         <label htmlFor="login-identifier">Username Mustami'/ah atau email</label>
         <input id="login-identifier" autoComplete="username" value={identifier} onChange={(e) => setIdentifier(e.target.value)} required />
@@ -998,6 +998,9 @@ export function InstitutionsPage({ role, institutionId, call, reload, onInstitut
   const [registrations, setRegistrations] = useState([]);
   const [selected, setSelected] = useState(null);
   const [busy, setBusy] = useState(false);
+  const institutionUrl = selected?.slug
+    ? `${window.location.origin}/${encodeURIComponent(selected.slug)}`
+    : '';
   useEffect(() => {
     Promise.all([
       call('/api/institutions'),
@@ -1072,6 +1075,14 @@ export function InstitutionsPage({ role, institutionId, call, reload, onInstitut
       setBusy(false);
     }
   };
+  const copyInstitutionUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(institutionUrl);
+      window.toast('Link lembaga berhasil disalin');
+    } catch (error) {
+      window.toast(error.message || 'Gagal menyalin link lembaga');
+    }
+  };
   const pending = registrations.filter((registration) => registration.status === 'pending');
   return <>
     {role === 'developer' && <div className="card pad">
@@ -1109,6 +1120,14 @@ export function InstitutionsPage({ role, institutionId, call, reload, onInstitut
         </select>
       </label>}
       {selected && <>
+        <section className="institution-link-card">
+          <div><b>Link login lembaga</b><small>Bagikan link ini agar pengguna langsung masuk ke halaman lembaga.</small></div>
+          <div className="institution-link-row">
+            <input aria-label="Link login lembaga" value={institutionUrl} readOnly onFocus={(event) => event.target.select()} />
+            <button type="button" className="gb sm" onClick={copyInstitutionUrl}><Copy size={15} /> Salin</button>
+            <a className="gb sm" href={institutionUrl} target="_blank" rel="noreferrer">Buka</a>
+          </div>
+        </section>
         <label>Nama lembaga</label><input value={selected.name || ''} onChange={(event) => setSelected((current) => ({ ...current, name: event.target.value }))} />
         <label>Nama dashboard</label><input value={selected.dashboard_name || ''} onChange={(event) => setSelected((current) => ({ ...current, dashboard_name: event.target.value }))} />
         <label>Telepon</label><input value={selected.phone || ''} onChange={(event) => setSelected((current) => ({ ...current, phone: event.target.value }))} />

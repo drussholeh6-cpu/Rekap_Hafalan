@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, useCallback } from 'react';
-import { BookOpen, LayoutDashboard, PenLine, GraduationCap, Users, UserCheck, Layers, Database, ScrollText, FileText, LogOut, Menu, Check, Sparkles, Sun, Moon } from 'lucide-react';
+import { BookOpen, LayoutDashboard, PenLine, GraduationCap, Users, UserCheck, Layers, Database, ScrollText, FileText, LogOut, Menu, Check, Sparkles, Sun, Moon, Download, X } from 'lucide-react';
 import Chart, { Bars } from './Chart.jsx';
 import { SetoranPage, UjianPage, LaporanPage, LaporanUjianPage, DataPage, UsersPage, LogPage, LoginPage, ActivationPage, InstitutionRegistrationPage, InstitutionsPage, Table, stars } from './Pages.jsx';
 
@@ -23,8 +23,15 @@ const pageRange = (row) => row.h_akhir != null && row.h_akhir !== row.h ? `${row
 const circ = 2 * Math.PI * 34;
 
 export default function App() {
+  const institutionSlug = window.location.pathname.split('/').filter(Boolean)[0] || '';
   const [auth, setAuth] = useState(null); const [authLoading, setAuthLoading] = useState(true);
   const [loginNotice, setLoginNotice] = useState('');
+  const [routeInstitution, setRouteInstitution] = useState(null);
+  const [routeInstitutionLoading, setRouteInstitutionLoading] = useState(Boolean(institutionSlug));
+  const [routeInstitutionError, setRouteInstitutionError] = useState('');
+  const [installPrompt, setInstallPrompt] = useState(null);
+  const [installHelp, setInstallHelp] = useState('');
+  const [isInstalled, setIsInstalled] = useState(false);
   const [activationToken, setActivationToken] = useState(() => {
     const fragment = new URLSearchParams(window.location.hash.slice(1));
     return fragment.get('type') === 'invite' ? fragment.get('access_token') || '' : '';
@@ -39,9 +46,50 @@ export default function App() {
   const [range, setRange] = useState(7); const [active, setActive] = useState(6); const [info, setInfo] = useState(null);
   useEffect(() => { window.toast = (m) => { setMsg(m); clearTimeout(window.__t); window.__t = setTimeout(() => setMsg(''), 2400); }; }, []);
   useEffect(() => {
+    const checkInstalled = () => setIsInstalled(
+      window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true,
+    );
+    const handleInstallPrompt = (event) => {
+      event.preventDefault();
+      setInstallPrompt(event);
+    };
+    const handleInstalled = () => {
+      setIsInstalled(true);
+      setInstallPrompt(null);
+    };
+    checkInstalled();
+    window.addEventListener('beforeinstallprompt', handleInstallPrompt);
+    window.addEventListener('appinstalled', handleInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleInstallPrompt);
+      window.removeEventListener('appinstalled', handleInstalled);
+    };
+  }, []);
+  useEffect(() => {
     document.documentElement.dataset.theme = theme;
     localStorage.setItem('hafalanku-theme', theme);
   }, [theme]);
+
+  useEffect(() => {
+    if (!institutionSlug) return undefined;
+    let active = true;
+    fetch(`/api/public/institutions/${encodeURIComponent(institutionSlug)}`)
+      .then(async (response) => {
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'Link lembaga tidak dapat dibuka.');
+        return result;
+      })
+      .then((result) => {
+        if (active) setRouteInstitution(result);
+      })
+      .catch((error) => {
+        if (active) setRouteInstitutionError(error.message || 'Gagal memuat link lembaga.');
+      })
+      .finally(() => {
+        if (active) setRouteInstitutionLoading(false);
+      });
+    return () => { active = false; };
+  }, [institutionSlug]);
 
   useEffect(() => {
     let active = true;
@@ -93,6 +141,18 @@ export default function App() {
     return () => window.removeEventListener('auth-expired', expire);
   }, []);
 
+  useEffect(() => {
+    if (!routeInstitution || !auth
+      || auth.profile.institution_id === routeInstitution.id) return;
+    sessionStorage.removeItem('hafalanku-session');
+    setAuth(null);
+    setSantri([]);
+    setSetoran([]);
+    setUjian([]);
+    setUsers([]);
+    setLoginNotice('Akun yang tersimpan bukan anggota lembaga pada link ini. Silakan masuk dengan akun lembaga yang sesuai.');
+  }, [auth, routeInstitution]);
+
   const call = useCallback(async (url, o = {}) => {
     const headers = { 'Content-Type': 'application/json', ...(o.headers || {}) };
     if (auth?.access_token) headers.Authorization = `Bearer ${auth.access_token}`;
@@ -113,7 +173,7 @@ export default function App() {
     const response = await fetch('/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ identifier, password }),
+      body: JSON.stringify({ identifier, password, institutionSlug: institutionSlug || undefined }),
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || 'Login gagal.');
@@ -139,6 +199,28 @@ export default function App() {
   const signOut = () => {
     sessionStorage.removeItem('hafalanku-session');
     setAuth(null); setSantri([]); setSetoran([]); setUjian([]); setUsers([]);
+  };
+  const installApp = async () => {
+    if (isInstalled) {
+      setInstallHelp('installed');
+      return;
+    }
+    if (!installPrompt) {
+      const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+      setInstallHelp(isIos ? 'ios' : 'browser');
+      return;
+    }
+    try {
+      await installPrompt.prompt();
+      const choice = await installPrompt.userChoice;
+      setInstallPrompt(null);
+      if (choice.outcome === 'accepted') {
+        setIsInstalled(true);
+        window.toast('Aplikasi berhasil dipasang');
+      }
+    } catch (error) {
+      window.toast(`Gagal memulai instalasi: ${error.message || 'Silakan coba lagi dari menu browser.'}`);
+    }
   };
   const reload = useCallback(() => Promise.all([call('/api/santri'), call('/api/setoran'), call('/api/ujian'), role === 'ustadz' ? [] : call('/api/users')])
     .then(([a, b, c, d]) => { setBlocked(false); setSantri(a); setSetoran(b); setUjian(c); setUsers(d); })
@@ -217,16 +299,42 @@ export default function App() {
   const sub = (txt) => (all.length ? `Rata-rata ${txt} dalam ${n} hari terakhir` : 'Belum ada setoran di rentang ini');
   const dashboardGroups = [...new Set(santri.map((student) => student.group || student.k).filter(Boolean))].sort();
   const guide = INFO[role === 'ustadz' ? 'guideU' : 'guideA'];
+  const installDialog = installHelp && <div className="ov" onClick={() => setInstallHelp('')}>
+    <section className="card pad modal install-modal" role="dialog" aria-modal="true" aria-labelledby="install-help-title" onClick={(event) => event.stopPropagation()}>
+      <div className="install-modal-head"><h2 id="install-help-title">{installHelp === 'installed' ? 'Aplikasi sudah terpasang' : 'Pasang Rekap Hafalan'}</h2>
+        <button type="button" className="gb ic sm" aria-label="Tutup" onClick={() => setInstallHelp('')}><X size={16} /></button></div>
+      {installHelp === 'ios'
+        ? <p className="mu">Di iPhone/iPad, buka menu Bagikan di Safari, pilih <b>Tambahkan ke Layar Utama</b>, lalu tekan <b>Tambah</b>.</p>
+        : installHelp === 'installed'
+          ? <p className="mu">Rekap Hafalan sudah terpasang di perangkat ini. Buka aplikasi dari layar utama atau daftar aplikasi.</p>
+          : <p className="mu">Buka menu browser lalu pilih <b>Install aplikasi</b> atau <b>Tambahkan ke layar utama</b>. Instalasi memerlukan koneksi HTTPS.</p>}
+      <button type="button" className="gb pri install-help-close" onClick={() => setInstallHelp('')}>Mengerti</button>
+    </section>
+  </div>;
 
+  if (institutionSlug && routeInstitutionLoading) return <div className="login-shell"><p className="mu">Memuat lembaga…</p></div>;
+  if (institutionSlug && routeInstitutionError) return <div className="login-shell"><section className="card pad login-card">
+    <h1>Link lembaga tidak tersedia</h1><p className="mu">{routeInstitutionError}</p><a className="gb" href="/">Kembali ke halaman utama</a>
+  </section></div>;
+  if (routeInstitution && auth && auth.profile.institution_id !== routeInstitution.id) {
+    return <div className="login-shell"><p className="mu">Memeriksa akses untuk lembaga ini…</p></div>;
+  }
   if (authLoading) return <div className="login-shell"><p className="mu">Memeriksa sesi…</p></div>;
   if (!auth) return <>
+    <button type="button" className="gb sm login-install-toggle" onClick={installApp}><Download size={15} />Install aplikasi</button>
     <button type="button" className="gb sm theme-toggle login-theme-toggle" aria-label={`Aktifkan mode ${theme === 'dark' ? 'terang' : 'gelap'}`} title={`Mode ${theme === 'dark' ? 'terang' : 'gelap'}`}
       onClick={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}<span>{theme === 'dark' ? 'Terang' : 'Gelap'}</span></button>
     {activationToken
       ? <ActivationPage onActivate={activate} />
       : registrationView
       ? <InstitutionRegistrationPage onClose={() => setRegistrationView(false)} />
-      : <LoginPage onLogin={signIn} notice={loginNotice} onRegister={() => setRegistrationView(true)} />}
+      : <LoginPage
+          onLogin={signIn}
+          notice={loginNotice}
+          institutionName={routeInstitution?.dashboard_name || routeInstitution?.name}
+          onRegister={institutionSlug ? undefined : () => setRegistrationView(true)}
+        />}
+    {installDialog}
   </>;
 
   return (
@@ -234,7 +342,9 @@ export default function App() {
       <aside className={`side ${side ? 'open' : ''}`}>
         <div className="sb"><span className="lg"><BookOpen size={18} /></span><b>{institution?.dashboard_name || 'HafalanKu'}</b></div>
         <nav>{groups(role).map(([g, items]) => <div className="grp" key={g}><small>{g}</small>
-          {items.map(([k, I]) => <button key={k} className={`ni ${page === k ? 'on' : ''}`} onClick={() => go(k)}><I size={18} />{TITLE[k]}</button>)}</div>)}</nav>
+          {items.map(([k, I]) => <button key={k} className={`ni ${page === k ? 'on' : ''}`} onClick={() => go(k)}><I size={18} />{TITLE[k]}</button>)}</div>)}
+          <button type="button" className="ni install-app-nav" onClick={installApp}><Download size={18} />Install aplikasi</button>
+        </nav>
         <div className="prof">
           <div className="pr1"><span className="av">{auth.profile.nama.slice(0, 2).toUpperCase()}</span><div><b>{auth.profile.nama}</b><small>{ROLE_LABEL[role]}</small></div></div>
           <button className="gb sm" onClick={signOut}><LogOut size={15} /> Keluar</button>
@@ -291,6 +401,7 @@ export default function App() {
         </main>
       </div>
       {info && <div className="ov" onClick={() => setInfo(null)}><div className="card pad modal" onClick={(e) => e.stopPropagation()}><h2>{info[0]}</h2><ul className="ul">{info[1].map((t) => <li key={t}>{t}</li>)}</ul><button className="gb pri" onClick={() => setInfo(null)}>Mengerti</button></div></div>}
+      {installDialog}
       {msg && <div className="toast" role="status">{msg}</div>}
     </div>
   );
