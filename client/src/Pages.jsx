@@ -186,6 +186,80 @@ export function UjianPage({ santri, rows, onAdd }) {
   </>);
 }
 
+export function LaporanPage({ santri, rows, mustami }) {
+  const [query, setQuery] = useState('');
+  const [selectedId, setSelectedId] = useState(null);
+  const teacherName = (student) => mustami.find((user) => String(user.id) === String(student.u))?.n || '';
+  const filteredSantri = santri.filter((student) =>
+    `${student.n} ${student.group || student.k || ''} ${teacherName(student)}`
+      .toLocaleLowerCase('id')
+      .includes(query.trim().toLocaleLowerCase('id')),
+  ).sort((a, b) => a.n.localeCompare(b.n, 'id'));
+  const selected = santri.find((student) => String(student.id) === String(selectedId));
+  const reportRows = selected
+    ? rows.filter((row) => String(row.s) === String(selected.id)).sort((a, b) => new Date(b.t) - new Date(a.t))
+    : [];
+  const totalPages = reportRows.reduce((total, row) => total + Math.max(1, (row.h_akhir ?? row.h) - row.h + 1), 0);
+  const averageRating = reportRows.length
+    ? (reportRows.reduce((total, row) => total + Number(row.r || 0), 0) / reportRows.length).toFixed(1).replace('.', ',')
+    : '0';
+  const latest = reportRows[0]?.t
+    ? new Date(reportRows[0].t).toLocaleDateString('id-ID', { dateStyle: 'medium' })
+    : 'Belum ada setoran';
+  const chooseSearch = (event) => {
+    setQuery(event.target.value);
+    setSelectedId(null);
+  };
+
+  return <>
+    <section className="card pad">
+      <h2>Cari santri</h2>
+      <p className="mu">Cari berdasarkan nama santri, kelompok, atau Mustami'/ah.</p>
+      <div className="search report-search"><Search size={17} aria-hidden="true" />
+        <input aria-label="Cari nama santri, kelompok, atau Mustami'/ah" placeholder="Ketik nama, kelompok, atau Mustami'/ah…" value={query} onChange={chooseSearch} />
+        {query && <button type="button" className="gb ic sm" aria-label="Hapus pencarian" onClick={() => { setQuery(''); setSelectedId(null); }}><X size={15} /></button>}
+      </div>
+      <small className="report-count">{filteredSantri.length} santri ditemukan</small>
+      <Table head={['Nama Santri', 'Kelompok', "Mustami'/ah", 'Setoran', 'Total Halaman', 'Aksi']}
+        rows={filteredSantri.map((student) => {
+          const studentRows = rows.filter((row) => String(row.s) === String(student.id));
+          const pages = studentRows.reduce((total, row) => total + Math.max(1, (row.h_akhir ?? row.h) - row.h + 1), 0);
+          return [
+            student.n,
+            student.group || student.k || '—',
+            teacherName(student) || '—',
+            studentRows.length,
+            pages,
+            <button type="button" className="gb sm" key="report" onClick={() => setSelectedId(student.id)}>Lihat laporan</button>,
+          ];
+        })} />
+    </section>
+    {selected && <>
+      <section className="card pad">
+        <div className="rh"><div><h2>Laporan: {selected.n}</h2>
+          <small>Kelompok {selected.group || selected.k || '—'} · Mustami'/ah {teacherName(selected) || '—'}</small></div>
+          <button type="button" className="gb sm" onClick={() => setSelectedId(null)}>Tutup laporan</button></div>
+        <div className="stats5 report-stats">
+          <div className="card stat"><span className="sl">Jumlah setoran</span><b>{reportRows.length}</b><small>tercatat</small></div>
+          <div className="card stat"><span className="sl">Total halaman</span><b>{totalPages}</b><small>disetorkan</small></div>
+          <div className="card stat"><span className="sl">Rata-rata nilai</span><b>{averageRating}</b><small>dari 5</small></div>
+          <div className="card stat"><span className="sl">Setoran terakhir</span><b className="report-latest">{latest}</b><small>tanggal</small></div>
+        </div>
+        <h2>Riwayat Setoran</h2>
+        <Table head={['Waktu', 'Jenis', 'Juz', 'Halaman', 'Nilai', 'Catatan']}
+          rows={reportRows.map((row) => [
+            new Date(row.t).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }),
+            <em key="type">{row.j}</em>,
+            row.juz,
+            pageRange(row),
+            <span className="st" key="rating">{stars(row.r)}</span>,
+            row.c || '—',
+          ])} />
+      </section>
+    </>}
+  </>;
+}
+
 export function DataPage({ santri, mustami, call, reload }) {
   const [groupFilter, setGroupFilter] = useState('all');
   const [teacherFilter, setTeacherFilter] = useState('all');

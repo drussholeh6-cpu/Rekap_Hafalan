@@ -1,17 +1,17 @@
 import { useEffect, useMemo, useState, useCallback } from 'react';
-import { BookOpen, LayoutDashboard, PenLine, GraduationCap, Users, UserCheck, Layers, Database, ScrollText, LogOut, Menu, Check, Sparkles, Sun, Moon } from 'lucide-react';
+import { BookOpen, LayoutDashboard, PenLine, GraduationCap, Users, UserCheck, Layers, Database, ScrollText, FileText, LogOut, Menu, Check, Sparkles, Sun, Moon } from 'lucide-react';
 import Chart, { Bars } from './Chart.jsx';
-import { SetoranPage, UjianPage, DataPage, UsersPage, LogPage, LoginPage, ActivationPage, InstitutionRegistrationPage, InstitutionsPage, Table, stars } from './Pages.jsx';
+import { SetoranPage, UjianPage, LaporanPage, DataPage, UsersPage, LogPage, LoginPage, ActivationPage, InstitutionRegistrationPage, InstitutionsPage, Table, stars } from './Pages.jsx';
 
 const ROLE_LABEL = { developer: 'Super Admin', admin: 'Admin', ustadz: "Mustami'/ah" };
-const TITLE = { dash: 'Dashboard', setoran: 'Input Setoran', ujian: 'Ujian Hafalan', users: 'Pengguna & Akses', data: 'Santri & Import', institutions: 'Lembaga', log: 'Log Sistem' };
+const TITLE = { dash: 'Dashboard', setoran: 'Input Setoran', ujian: 'Ujian Hafalan', laporan: 'Laporan Setoran', users: 'Pengguna & Akses', data: 'Santri & Import', institutions: 'Lembaga', log: 'Log Sistem' };
 const INFO = {
-  new: ['Apa yang baru', ['Waktu setoran dicatat otomatis oleh sistem dan tidak bisa diubah', 'Laporan statistik: jumlah santri yang setor per hari dan rata-rata halaman per setoran', "Admin dapat mengatur akses Mustami'/ah di Pengguna & Akses"]],
+  new: ['Apa yang baru', ['Waktu setoran dicatat otomatis oleh sistem dan tidak bisa diubah', 'Laporan statistik: jumlah santri yang setor per hari dan rata-rata halaman per setoran', 'Laporan Setoran menyediakan pencarian dan riwayat per santri', "Admin dapat mengatur akses Mustami'/ah di Pengguna & Akses"]],
   guideU: ['Panduan aplikasi', ['Buka Input Setoran, lalu pilih santri bimbingan Anda', 'Pilih jenis setoran, juz, dan rentang halaman mulai-sampai', 'Simpan. Waktu tercatat otomatis', 'Catat tasmi\u2019 dan ujian di menu Ujian Hafalan']],
   guideA: ['Panduan aplikasi', ["Tambah atau impor Mustami'/ah di Pengguna & Akses", "Impor santri dari template Excel di Santri & Import, lalu tinjau pratinjau sebelum menyimpan", 'Pantau laporan harian di Dashboard']],
 };
 const groups = (role) => [
-  ['Utama', [['dash', LayoutDashboard]]], ['Hafalan', [['setoran', PenLine], ['ujian', GraduationCap]]],
+  ['Utama', [['dash', LayoutDashboard]]], ['Hafalan', [['setoran', PenLine], ['ujian', GraduationCap], ['laporan', FileText]]],
   ...(role !== 'ustadz' && role !== 'santri' ? [['Pengelolaan', [['users', Users], ['data', Database], ['institutions', Users]]]] : []),
   ...(role === 'developer' ? [['Sistem', [['log', ScrollText]]]] : []),
 ];
@@ -281,6 +281,7 @@ export default function App() {
             </>}
             {page === 'setoran' && <SetoranPage key={pre} pre={pre} santri={santri} rows={setoran} onAdd={add('setoran', setSetoran, setoran)} onUpdate={updateSetoran} onDelete={deleteSetoran} />}
             {page === 'ujian' && <UjianPage santri={santri} rows={ujian} onAdd={add('ujian', setUjian, ujian)} />}
+            {page === 'laporan' && <LaporanPage santri={santri} rows={setoran} mustami={users} />}
             {page === 'users' && <UsersPage users={users} call={call} reload={reload} />}
             {page === 'data' && <DataPage santri={santri} mustami={users} call={call} reload={reload} />}
             {page === 'institutions' && <InstitutionsPage role={role} institutionId={auth.profile.institution_id} call={call} reload={reload} onInstitutionUpdated={onInstitutionUpdated} />}
