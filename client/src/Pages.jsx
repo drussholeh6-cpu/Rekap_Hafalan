@@ -218,21 +218,221 @@ export function SetoranPage({ santri, rows, onAdd, onUpdate, onDelete, pre }) {
   </>);
 }
 
-export function UjianPage({ santri, rows, onAdd }) {
-  const [f, setF] = useState({ s: '', t: new Date().toISOString().slice(0, 10), jn: "Tasmi'", juz: 30, kl: 4, tj: 4, st: 'Lulus' });
+export function UjianPage({ santri, rows, onAdd, institution }) {
+  const defaultCriteria = [
+    { key: 'kelancaran', label: 'Kelancaran', max: 5 },
+    { key: 'tajwid', label: 'Tajwid', max: 5 },
+  ];
+  const criteria = Array.isArray(institution?.exam_criteria) && institution.exam_criteria.length
+    ? institution.exam_criteria
+    : defaultCriteria;
+  const [f, setF] = useState({ s: '', t: new Date().toISOString().slice(0, 10), jn: "Tasmi'", juz: 30, kl: 4, tj: 4, st: 'Lulus', criteriaScores: {} });
   const set = (k) => (v) => setF({ ...f, [k]: v });
+  useEffect(() => {
+    setF((current) => ({
+      ...current,
+      criteriaScores: Object.fromEntries(criteria.map((criterion) => [
+        criterion.key,
+        current.criteriaScores?.[criterion.key] ?? 4,
+      ])),
+    }));
+  }, [JSON.stringify(criteria)]);
+  const setScore = (key, value) => setF((current) => ({
+    ...current,
+    criteriaScores: { ...current.criteriaScores, [key]: value },
+  }));
   return (<>
     <div className="card pad"><h2>Ujian Hafalan</h2>
       <div className="two"><div><label>Santri</label><StudentPicker santri={santri} value={f.s} onChange={set('s')} /></div>
         <div><label>Tanggal ujian</label><input type="date" value={f.t} onChange={(e) => set('t')(e.target.value)} /></div>
         <div><label>Jenis</label><select value={f.jn} onChange={(e) => set('jn')(e.target.value)}><option>Tasmi'</option><option>Ujian Kenaikan Juz</option><option>Ujian Akhir</option></select></div>
         <div><label>Juz</label><select value={f.juz} onChange={(e) => set('juz')(+e.target.value)}>{range(1, 30).map((n) => <option key={n}>{n}</option>)}</select></div></div>
-      <label>Kelancaran</label><Stars value={f.kl} onChange={set('kl')} /><label>Tajwid</label><Stars value={f.tj} onChange={set('tj')} />
+      {criteria.map((criterion) => <div key={criterion.key}>
+        <label>{criterion.label}</label>
+        {criterion.max <= 5
+          ? <Stars value={f.criteriaScores[criterion.key] || 0} onChange={(value) => setScore(criterion.key, value)} />
+          : <input type="number" min="0" max={criterion.max} value={f.criteriaScores[criterion.key] ?? 0}
+              onChange={(event) => setScore(criterion.key, Math.max(0, Math.min(criterion.max, Number(event.target.value))))} />}
+        {criterion.max > 5 && <small>Rentang nilai 0–{criterion.max}</small>}
+      </div>)}
       <label>Status</label><Seg opts={['Lulus', 'Mengulang']} value={f.st} onChange={set('st')} />
-      <button className="gb pri" onClick={() => f.s ? onAdd({ ...f, s: +f.s }) : window.toast('Pilih santri')}>Simpan Hasil Ujian</button></div>
-    <div className="card pad"><h2>Rekap Ujian</h2><Table head={['Tanggal', 'Santri', 'Jenis', 'Juz', 'Lancar', 'Tajwid', 'Status']}
-      rows={rows.map((x) => [x.t, x.nama, x.jn, x.juz, <span className="st" key="a">{stars(x.kl)}</span>, <span className="st" key="b">{stars(x.tj)}</span>, <em key="c" className={x.st === 'Mengulang' ? 'red' : ''}>{x.st}</em>])} /></div>
+      <button className="gb pri" onClick={() => f.s
+        ? onAdd({ ...f, s: +f.s, kl: f.criteriaScores.kelancaran ?? f.kl, tj: f.criteriaScores.tajwid ?? f.tj })
+        : window.toast('Pilih santri')}>Simpan Hasil Ujian</button></div>
   </>);
+}
+
+export function LaporanUjianPage({ santri, rows, institution }) {
+  const defaultCriteria = [
+    { key: 'kelancaran', label: 'Kelancaran', max: 5 },
+    { key: 'tajwid', label: 'Tajwid', max: 5 },
+  ];
+  const criteria = Array.isArray(institution?.exam_criteria) && institution.exam_criteria.length
+    ? institution.exam_criteria
+    : defaultCriteria;
+  const [query, setQuery] = useState('');
+  const [exporting, setExporting] = useState(false);
+  const [dateFrom, setDateFrom] = useState(() => {
+    const today = new Date();
+    return localDateKey(new Date(today.getFullYear(), today.getMonth(), 1));
+  });
+  const [dateTo, setDateTo] = useState(() => localDateKey(new Date()));
+  const validRange = Boolean(dateFrom && dateTo && dateFrom <= dateTo);
+
+  const scoreOf = (row, criterion) => {
+    if (row.criteria_scores && row.criteria_scores[criterion.key] != null) return Number(row.criteria_scores[criterion.key]) || 0;
+    if (criterion.key === 'kelancaran') return Number(row.kl || 0);
+    if (criterion.key === 'tajwid') return Number(row.tj || 0);
+    return 0;
+  };
+  const rowTotal = (row) => criteria.reduce((total, criterion) => total + scoreOf(row, criterion), 0);
+  const periodRows = validRange ? rows.filter((row) => row.t >= dateFrom && row.t <= dateTo) : [];
+  const filteredSantri = santri.filter((student) =>
+    `${student.n} ${student.group || student.k || ''}`
+      .toLocaleLowerCase('id')
+      .includes(query.trim().toLocaleLowerCase('id')),
+  );
+  const summaries = filteredSantri.map((student) => {
+    const studentRows = periodRows.filter((row) => String(row.s) === String(student.id));
+    const totalsByCriterion = Object.fromEntries(criteria.map((criterion) => [
+      criterion.key,
+      studentRows.reduce((total, row) => total + scoreOf(row, criterion), 0),
+    ]));
+    const total = studentRows.reduce((sum, row) => sum + rowTotal(row), 0);
+    return {
+      student,
+      studentRows,
+      totalsByCriterion,
+      total,
+      average: studentRows.length ? total / studentRows.length : 0,
+      lulus: studentRows.filter((row) => row.st === 'Lulus').length,
+    };
+  }).sort((a, b) => b.total - a.total || b.average - a.average || a.student.n.localeCompare(b.student.n, 'id'));
+
+  let previousTotal = null;
+  let rank = 0;
+  const ranked = summaries.filter((summary) => summary.studentRows.length).map((summary, index) => {
+    if (previousTotal !== summary.total) rank = index + 1;
+    previousTotal = summary.total;
+    return { ...summary, rank };
+  });
+
+  const setPeriod = (period) => {
+    const today = new Date();
+    const start = period === 'week'
+      ? new Date(today.getFullYear(), today.getMonth(), today.getDate() - ((today.getDay() + 6) % 7))
+      : new Date(today.getFullYear(), today.getMonth(), 1);
+    setDateFrom(localDateKey(start));
+    setDateTo(localDateKey(today));
+  };
+  const exportReport = async () => {
+    setExporting(true);
+    try {
+      const ExcelJS = await loadExcelJS();
+      const workbook = new ExcelJS.Workbook();
+      const summarySheet = workbook.addWorksheet('Rekap Ujian');
+      summarySheet.columns = [
+        { header: 'Peringkat', key: 'rank', width: 12 },
+        { header: 'Nama Santri', key: 'name', width: 28 },
+        { header: 'Kelompok', key: 'group', width: 18 },
+        { header: 'Jumlah Ujian', key: 'examCount', width: 16 },
+        ...criteria.map((criterion) => ({ header: criterion.label, key: criterion.key, width: 18 })),
+        { header: 'Jumlah Nilai', key: 'total', width: 16 },
+        { header: 'Rata-rata', key: 'average', width: 14 },
+        { header: 'Lulus', key: 'lulus', width: 10 },
+      ];
+      ranked.forEach((summary) => summarySheet.addRow({
+        rank: summary.rank,
+        name: summary.student.n,
+        group: summary.student.group || summary.student.k || '—',
+        examCount: summary.studentRows.length,
+        ...summary.totalsByCriterion,
+        total: summary.total,
+        average: Number(summary.average.toFixed(1)),
+        lulus: summary.lulus,
+      }));
+      const detailSheet = workbook.addWorksheet('Rincian Ujian');
+      detailSheet.columns = [
+        { header: 'Tanggal', key: 'date', width: 14 },
+        { header: 'Nama Santri', key: 'name', width: 28 },
+        { header: 'Kelompok', key: 'group', width: 18 },
+        { header: 'Jenis', key: 'type', width: 22 },
+        { header: 'Juz', key: 'juz', width: 10 },
+        ...criteria.map((criterion) => ({ header: criterion.label, key: criterion.key, width: 18 })),
+        { header: 'Jumlah Nilai', key: 'total', width: 16 },
+        { header: 'Status', key: 'status', width: 12 },
+      ];
+      periodRows.slice().sort((a, b) => b.t.localeCompare(a.t)).forEach((row) => {
+        const student = santri.find((item) => String(item.id) === String(row.s));
+        detailSheet.addRow({
+          date: row.t,
+          name: student?.n || row.nama || '—',
+          group: student?.group || student?.k || '—',
+          type: row.jn,
+          juz: row.juz,
+          ...Object.fromEntries(criteria.map((criterion) => [criterion.key, scoreOf(row, criterion)])),
+          total: rowTotal(row),
+          status: row.st,
+        });
+      });
+      [summarySheet, detailSheet].forEach((sheet) => {
+        sheet.views = [{ state: 'frozen', ySplit: 1 }];
+        sheet.autoFilter = `A1:${String.fromCharCode(64 + sheet.columns.length)}1`;
+        sheet.getRow(1).height = 28;
+        sheet.getRow(1).eachCell((cell) => {
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F766E' } };
+          cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+          cell.alignment = { vertical: 'middle', horizontal: 'center' };
+        });
+      });
+      const buffer = await workbook.xlsx.writeBuffer();
+      const url = URL.createObjectURL(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `laporan-ujian-${dateFrom}-${dateTo}.xlsx`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 0);
+    } catch (error) {
+      window.toast(`Gagal mengekspor laporan ujian: ${error.message || 'Terjadi kesalahan.'}`);
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  return <>
+    <section className="card pad">
+      <div className="rh report-period-head"><div><h2>Periode laporan ujian</h2><small>Peringkat dihitung dari jumlah seluruh nilai ujian dalam periode.</small></div>
+        <div className="acts"><button type="button" className="gb sm" onClick={() => setPeriod('week')}>Minggu ini</button><button type="button" className="gb sm" onClick={() => setPeriod('month')}>Bulan ini</button></div></div>
+      <div className="two report-dates">
+        <label>Dari tanggal<input type="date" value={dateFrom} max={dateTo || undefined} onChange={(event) => setDateFrom(event.target.value)} /></label>
+        <label>Sampai tanggal<input type="date" value={dateTo} min={dateFrom || undefined} onChange={(event) => setDateTo(event.target.value)} /></label>
+      </div>
+      {!validRange && <p className="report-error" role="alert">Rentang tanggal tidak valid.</p>}
+      <div className="search report-search"><Search size={17} aria-hidden="true" />
+        <input aria-label="Cari santri" placeholder="Cari nama atau kelompok santri…" value={query} onChange={(event) => setQuery(event.target.value)} />
+        {query && <button type="button" className="gb ic sm" aria-label="Hapus pencarian" onClick={() => setQuery('')}><X size={15} /></button>}
+      </div>
+      <div className="report-summary-bar">
+        <small>{validRange ? `${periodRows.length} ujian tercatat dalam periode` : 'Periksa rentang tanggal.'}</small>
+        <button type="button" className="gb pri" disabled={!validRange || exporting} onClick={exportReport}>{exporting ? 'Menyiapkan Excel…' : 'Ekspor Excel'}</button>
+      </div>
+    </section>
+    <section className="card pad"><h2>Peringkat Ujian</h2>
+      <Table head={['Peringkat', 'Santri', 'Kelompok', 'Jumlah Ujian', ...criteria.map((criterion) => criterion.label), 'Jumlah Nilai', 'Rata-rata', 'Lulus']}
+        rows={ranked.map((summary) => [
+          <b key="rank">#{summary.rank}</b>,
+          summary.student.n,
+          summary.student.group || summary.student.k || '—',
+          summary.studentRows.length,
+          ...criteria.map((criterion) => <b key={criterion.key}>{summary.totalsByCriterion[criterion.key]}</b>),
+          <b key="total">{summary.total}</b>,
+          summary.average.toFixed(1).replace('.', ','),
+          summary.lulus,
+        ])} />
+    </section>
+  </>;
 }
 
 export function LaporanPage({ santri, rows, mustami }) {
@@ -771,6 +971,16 @@ export function InstitutionRegistrationPage({ onClose }) {
   </form></div>;
 }
 
+const normalizeInstitution = (institution) => ({
+  ...institution,
+  exam_criteria: Array.isArray(institution?.exam_criteria) && institution.exam_criteria.length
+    ? institution.exam_criteria
+    : [
+        { key: 'kelancaran', label: 'Kelancaran', max: 5 },
+        { key: 'tajwid', label: 'Tajwid', max: 5 },
+      ],
+});
+
 export function InstitutionsPage({ role, institutionId, call, reload, onInstitutionUpdated }) {
   const [institutions, setInstitutions] = useState([]);
   const [registrations, setRegistrations] = useState([]);
@@ -783,7 +993,8 @@ export function InstitutionsPage({ role, institutionId, call, reload, onInstitut
     ]).then(([institutionRows, registrationRows]) => {
       setInstitutions(institutionRows);
       setRegistrations(registrationRows);
-      setSelected(institutionRows.find((institution) => institution.id === institutionId) || institutionRows[0] || null);
+      const selectedInstitution = institutionRows.find((institution) => institution.id === institutionId) || institutionRows[0] || null;
+      setSelected(selectedInstitution ? normalizeInstitution(selectedInstitution) : null);
     }).catch((error) => window.toast(error.message || 'Gagal memuat lembaga'));
   }, [call, institutionId, role]);
 
@@ -835,11 +1046,13 @@ export function InstitutionsPage({ role, institutionId, call, reload, onInstitut
           phone: selected.phone,
           address: selected.address,
           logoUrl: selected.logo_url,
+          examCriteria: selected.exam_criteria,
         }),
       });
-      setSelected(updated);
-      setInstitutions((current) => current.map((institution) => institution.id === updated.id ? updated : institution));
-      onInstitutionUpdated(updated);
+      const normalized = normalizeInstitution(updated);
+      setSelected(normalized);
+      setInstitutions((current) => current.map((institution) => institution.id === normalized.id ? normalized : institution));
+      onInstitutionUpdated(normalized);
       window.toast('Pengaturan lembaga tersimpan');
     } catch (error) {
       window.toast(error.message || 'Gagal menyimpan pengaturan');
@@ -876,7 +1089,10 @@ export function InstitutionsPage({ role, institutionId, call, reload, onInstitut
     <div className="card pad">
       <h2>Pengaturan Lembaga</h2>
       {role === 'developer' && institutions.length > 1 && <label>Lembaga
-        <select value={selected?.id || ''} onChange={(event) => setSelected(institutions.find((institution) => institution.id === event.target.value) || null)}>
+        <select value={selected?.id || ''} onChange={(event) => {
+          const institution = institutions.find((item) => item.id === event.target.value);
+          setSelected(institution ? normalizeInstitution(institution) : null);
+        }}>
           {institutions.map((institution) => <option key={institution.id} value={institution.id}>{institution.name}</option>)}
         </select>
       </label>}
@@ -886,6 +1102,36 @@ export function InstitutionsPage({ role, institutionId, call, reload, onInstitut
         <label>Telepon</label><input value={selected.phone || ''} onChange={(event) => setSelected((current) => ({ ...current, phone: event.target.value }))} />
         <label>Alamat</label><textarea value={selected.address || ''} onChange={(event) => setSelected((current) => ({ ...current, address: event.target.value }))} />
         <label>URL logo</label><input value={selected.logo_url || ''} onChange={(event) => setSelected((current) => ({ ...current, logo_url: event.target.value }))} />
+        <h3>Kriteria Penilaian Ujian</h3>
+        {(selected.exam_criteria || []).map((criterion, index) => <div className="two" key={`${criterion.key}-${index}`}>
+          <div><label>Nama kriteria</label><input value={criterion.label}
+            onChange={(event) => setSelected((current) => ({
+              ...current,
+              exam_criteria: current.exam_criteria.map((item, itemIndex) => itemIndex === index
+                ? { ...item, label: event.target.value }
+                : item),
+            }))} /></div>
+          <div><label>Nilai maksimum</label><input type="number" min="1" max="100" value={criterion.max}
+            onChange={(event) => setSelected((current) => ({
+              ...current,
+              exam_criteria: current.exam_criteria.map((item, itemIndex) => itemIndex === index
+                ? { ...item, max: Math.max(1, Math.min(100, Number(event.target.value) || 1)) }
+                : item),
+            }))} /></div>
+          <button type="button" className="gb sm danger" disabled={selected.exam_criteria.length <= 1}
+            onClick={() => setSelected((current) => ({
+              ...current,
+              exam_criteria: current.exam_criteria.filter((_, itemIndex) => itemIndex !== index),
+            }))}>Hapus</button>
+        </div>)}
+        {selected.exam_criteria.length < 20 && <button type="button" className="gb sm" onClick={() => setSelected((current) => ({
+          ...current,
+          exam_criteria: [...(current.exam_criteria || []), {
+            key: `kriteria-${(current.exam_criteria || []).length + 1}`,
+            label: 'Kriteria baru',
+            max: 5,
+          }],
+        }))}>+ Tambah kriteria</button>}
         <button className="gb pri" disabled={busy} onClick={save}>{busy ? 'Menyimpan…' : 'Simpan Pengaturan'}</button>
       </>}
     </div>

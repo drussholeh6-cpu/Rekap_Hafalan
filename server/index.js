@@ -199,6 +199,33 @@ app.patch('/api/institutions/:id', async (req, res) => {
   const logoUrl = typeof body.logoUrl === 'string' ? body.logoUrl.trim() : '';
   if (logoUrl && !/^https?:\/\//i.test(logoUrl)) return res.status(400).json({ error: 'Logo harus menggunakan URL https atau http.' });
 
+  let examCriteria;
+  if (body.examCriteria !== undefined) {
+    if (!Array.isArray(body.examCriteria) || body.examCriteria.length < 1 || body.examCriteria.length > 20) {
+      return res.status(400).json({ error: 'Kriteria penilaian harus berisi 1–20 item.' });
+    }
+    const keys = new Set();
+    examCriteria = [];
+    for (const [index, criterion] of body.examCriteria.entries()) {
+      const label = typeof criterion?.label === 'string' ? criterion.label.trim() : '';
+      const max = Number(criterion?.max);
+      const key = typeof criterion?.key === 'string' && criterion.key.trim()
+        ? criterion.key.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+        : `kriteria-${index + 1}`;
+      if (label.length < 1 || label.length > 40) {
+        return res.status(400).json({ error: 'Nama kriteria harus 1–40 karakter.' });
+      }
+      if (!Number.isInteger(max) || max < 1 || max > 100) {
+        return res.status(400).json({ error: 'Nilai maksimum kriteria harus 1–100.' });
+      }
+      if (keys.has(key)) {
+        return res.status(400).json({ error: 'Kode kriteria tidak boleh sama.' });
+      }
+      keys.add(key);
+      examCriteria.push({ key, label, max });
+    }
+  }
+
   try {
     const params = new URLSearchParams({ id: `eq.${req.params.id}`, select: '*', limit: '1' });
     const { data } = await supabaseRequest(`institutions?${params}`, {
@@ -210,6 +237,7 @@ app.patch('/api/institutions/:id', async (req, res) => {
         phone: phone || null,
         address: address || null,
         logo_url: logoUrl || null,
+        ...(examCriteria ? { exam_criteria: examCriteria } : {}),
         updated_at: new Date().toISOString(),
       }),
     });
@@ -754,12 +782,39 @@ app.post('/api/ujian', async (req, res) => {
   if (!examTypes.includes(body.jn)
     || !validDate
     || !Number.isInteger(Number(body.juz)) || Number(body.juz) < 1 || Number(body.juz) > 30
-    || !Number.isInteger(Number(body.kl)) || Number(body.kl) < 1 || Number(body.kl) > 5
-    || !Number.isInteger(Number(body.tj)) || Number(body.tj) < 1 || Number(body.tj) > 5
     || !['Lulus', 'Mengulang'].includes(body.st)) {
     return res.status(400).json({ error: 'Data ujian tidak valid.' });
   }
   try {
+    const institutionParams = new URLSearchParams({
+      id: `eq.${req.auth.institution_id}`,
+      select: 'exam_criteria',
+      limit: '1',
+    });
+    const institutionResult = await supabaseRequest(`institutions?${institutionParams}`);
+    const examCriteria = institutionResult.data?.[0]?.exam_criteria || [
+      { key: 'kelancaran', label: 'Kelancaran', max: 5 },
+      { key: 'tajwid', label: 'Tajwid', max: 5 },
+    ];
+    const scores = body.criteriaScores && typeof body.criteriaScores === 'object'
+      ? body.criteriaScores
+      : {};
+    for (const criterion of examCriteria) {
+      const score = Number(scores[criterion.key]);
+      if (!Number.isInteger(score) || score < 0 || score > Number(criterion.max)) {
+        return res.status(400).json({ error: `Nilai ${criterion.label} harus 0–${criterion.max}.` });
+      }
+    }
+    const kl = Number.isInteger(Number(scores.kelancaran))
+      ? Number(scores.kelancaran)
+      : Number(body.kl);
+    const tj = Number.isInteger(Number(scores.tajwid))
+      ? Number(scores.tajwid)
+      : Number(body.tj);
+    if (!Number.isInteger(kl) || kl < 0 || kl > 5
+      || !Number.isInteger(tj) || tj < 0 || tj > 5) {
+      return res.status(400).json({ error: 'Nilai Kelancaran dan Tajwid tidak valid.' });
+    }
     const students = await listPersistedSantri(req.auth.institution_id);
     const student = students.find((item) => item.id === Number(body.s)
       && (req.auth.role !== 'ustadz' || item.u === req.auth.app_user_id));
@@ -769,9 +824,10 @@ app.post('/api/ujian', async (req, res) => {
       t: body.t,
       jn: body.jn,
       juz: Number(body.juz),
-      kl: Number(body.kl),
-      tj: Number(body.tj),
+      kl,
+      tj,
       st: body.st,
+      criteria_scores: scores,
     }, req.auth.institution_id);
     return res.status(201).json({ ...row, nama: student.n });
   } catch (error) {

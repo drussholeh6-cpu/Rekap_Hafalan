@@ -145,6 +145,9 @@ alter table public.institutions
   add column if not exists phone text;
 alter table public.institutions
   add column if not exists address text;
+alter table public.institutions
+  add column if not exists exam_criteria jsonb not null
+  default '[{"key":"kelancaran","label":"Kelancaran","max":5},{"key":"tajwid","label":"Tajwid","max":5}]'::jsonb;
 
 update public.institutions
 set
@@ -175,6 +178,7 @@ alter table public.setoran add column if not exists institution_id uuid
   references public.institutions (id) on update cascade on delete restrict;
 alter table public.ujian add column if not exists institution_id uuid
   references public.institutions (id) on update cascade on delete restrict;
+alter table public.ujian add column if not exists criteria_scores jsonb not null default '{}'::jsonb;
 
 do $$
 declare

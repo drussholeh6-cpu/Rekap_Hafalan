@@ -22,7 +22,7 @@ test('persistence reads and writes stay within the requested institution', async
       { id: 'setoran-b', santri_id: 2, santri_nama: 'Santri B', t: '2026-12-01T00:00:00Z', j: 'Ziyadah', juz: 1, h: 1, h_akhir: 1, r: 5, c: '', institution_id: 'institution-b' },
     ],
     ujian: [
-      { id: 1, santri_id: 1, t: '2026-12-01', jn: "Tasmi'", juz: 1, kl: 5, tj: 5, st: 'Lulus', institution_id: institutionId },
+      { id: 1, santri_id: 1, t: '2026-12-01', jn: "Tasmi'", juz: 1, kl: 5, tj: 5, st: 'Lulus', criteria_scores: { kelancaran: 5, tajwid: 4 }, institution_id: institutionId },
       { id: 2, santri_id: 2, t: '2026-12-01', jn: "Tasmi'", juz: 1, kl: 5, tj: 5, st: 'Lulus', institution_id: 'institution-b' },
     ],
   };
@@ -37,6 +37,7 @@ test('persistence reads and writes stay within the requested institution', async
     if (options.method === 'POST' && table === 'ujian') {
       const body = JSON.parse(options.body);
       assert.equal(body.institution_id, institutionId);
+      assert.deepEqual(body.criteria_scores, { kelancaran: 5, tajwid: 4 });
       return {
         ok: true,
         status: 201,
@@ -68,6 +69,7 @@ test('persistence reads and writes stay within the requested institution', async
 
     const created = await persistUjian({
       s: 1, t: '2026-12-02', jn: "Tasmi'", juz: 1, kl: 5, tj: 5, st: 'Lulus',
+      criteria_scores: { kelancaran: 5, tajwid: 4 },
     }, institutionId);
     assert.equal(created.id, 3);
     assert.equal(created.s, 1);

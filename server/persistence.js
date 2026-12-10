@@ -174,7 +174,7 @@ export async function listPersistedUjian(institutionId) {
   const rows = [];
   for (let offset = 0; ; offset += UJIAN_PAGE_SIZE) {
     const params = new URLSearchParams({
-      select: 'id,santri_id,t,jn,juz,kl,tj,st',
+      select: 'id,santri_id,t,jn,juz,kl,tj,st,criteria_scores',
       order: 't.desc',
       limit: String(UJIAN_PAGE_SIZE),
       offset: String(offset),
@@ -194,6 +194,7 @@ export async function listPersistedUjian(institutionId) {
     kl: row.kl,
     tj: row.tj,
     st: row.st,
+    criteria_scores: row.criteria_scores || {},
   }));
 }
 
@@ -210,6 +211,7 @@ export async function persistUjian(row, institutionId) {
       tj: row.tj,
       st: row.st,
       institution_id: institutionId,
+      criteria_scores: row.criteria_scores || {},
     }),
   });
   if (!data?.[0]) throw new Error('Supabase tidak mengembalikan ujian yang dibuat.');
@@ -222,6 +224,7 @@ export async function persistUjian(row, institutionId) {
     kl: data[0].kl,
     tj: data[0].tj,
     st: data[0].st,
+    criteria_scores: data[0].criteria_scores || {},
   };
 }
 
