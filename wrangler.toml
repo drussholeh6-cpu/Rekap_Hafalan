@@ -9,4 +9,4 @@ run_worker_first = ["/api/*"]
 not_found_handling = "single-page-application"
 
 [vars]
-PUBLIC_APP_URL = "https://rekap-hafalan.drussholeh6.workers.dev"
+PUBLIC_APP_URL = "https://smart-tahfidz.web.id"
