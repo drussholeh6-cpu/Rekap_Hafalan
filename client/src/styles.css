@@ -57,6 +57,7 @@ em{font-style:normal;font-size:11px;font-weight:600;background:rgba(16,185,129,.
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 .login-shell{position:relative;z-index:1;min-height:100vh;display:grid;place-items:center;padding:24px}
 .landing-shell{position:relative;z-index:1;min-height:100vh;background:linear-gradient(180deg,rgba(255,255,255,.62),rgba(244,239,236,.4))}
+:root[data-theme="dark"] .landing-shell{background:linear-gradient(180deg,rgba(13,20,22,.86),rgba(18,33,42,.72))}
 .landing-nav{width:min(1180px,calc(100% - 32px));margin:0 auto;height:76px;display:flex;align-items:center;justify-content:space-between;gap:20px;border-bottom:1px solid var(--line)}
 .landing-brand{display:inline-flex;align-items:center;gap:9px;color:var(--tx);font-size:20px;font-weight:700;text-decoration:none;letter-spacing:-.03em}
 .landing-brand>span:last-child>span{color:var(--g)}

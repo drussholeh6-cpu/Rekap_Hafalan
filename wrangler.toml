@@ -1,6 +1,11 @@
 name = "rekap-hafalan"
 main = "worker/index.js"
 compatibility_date = "2025-01-01"
+workers_dev = false
+
+routes = [
+  { pattern = "smart-tahfidz.web.id", custom_domain = true }
+]
 
 [assets]
 directory = "./client/dist"

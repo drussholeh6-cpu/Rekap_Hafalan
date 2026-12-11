@@ -253,6 +253,10 @@ app.patch('/api/institutions/:id', async (req, res) => {
   const dashboardName = typeof body.dashboardName === 'string' ? body.dashboardName.trim() : '';
   if (name.length < 3 || name.length > 100) return res.status(400).json({ error: 'Nama lembaga harus 3–100 karakter.' });
   if (dashboardName.length < 2 || dashboardName.length > 60) return res.status(400).json({ error: 'Nama dashboard harus 2–60 karakter.' });
+  const teacherLabel = typeof body.teacherLabel === 'string' ? body.teacherLabel.trim() : '';
+  if (!['Mustami\'/ah', 'Ustadz/ah'].includes(teacherLabel)) {
+    return res.status(400).json({ error: 'Nama peran pembimbing tidak valid.' });
+  }
 
   const phone = typeof body.phone === 'string' ? body.phone.trim() : '';
   const address = typeof body.address === 'string' ? body.address.trim() : '';
@@ -294,6 +298,7 @@ app.patch('/api/institutions/:id', async (req, res) => {
       body: JSON.stringify({
         name,
         dashboard_name: dashboardName,
+        teacher_label: teacherLabel,
         phone: phone || null,
         address: address || null,
         logo_url: logoUrl || null,

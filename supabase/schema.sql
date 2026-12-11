@@ -125,6 +125,7 @@ create table if not exists public.institutions (
   background_color text not null default '#f8fafc',
   phone text,
   address text,
+  teacher_label text not null default 'Mustami''/ah',
   status text not null default 'approved'
     check (status in ('pending', 'approved', 'rejected', 'suspended')),
   created_at timestamptz not null default now(),
@@ -146,6 +147,8 @@ alter table public.institutions
 alter table public.institutions
   add column if not exists address text;
 alter table public.institutions
+  add column if not exists teacher_label text;
+alter table public.institutions
   add column if not exists exam_criteria jsonb not null
   default '[{"key":"kelancaran","label":"Kelancaran","max":5},{"key":"tajwid","label":"Tajwid","max":5}]'::jsonb;
 
@@ -154,17 +157,21 @@ set
   dashboard_name = coalesce(dashboard_name, name),
   primary_color = coalesce(primary_color, '#0f766e'),
   secondary_color = coalesce(secondary_color, '#14b8a6'),
-  background_color = coalesce(background_color, '#f8fafc')
+  background_color = coalesce(background_color, '#f8fafc'),
+  teacher_label = coalesce(teacher_label, 'Mustami''/ah')
 where
   dashboard_name is null
   or primary_color is null
   or secondary_color is null
-  or background_color is null;
+  or background_color is null
+  or teacher_label is null;
 
 alter table public.institutions alter column dashboard_name set not null;
 alter table public.institutions alter column primary_color set not null;
 alter table public.institutions alter column secondary_color set not null;
 alter table public.institutions alter column background_color set not null;
+alter table public.institutions alter column teacher_label set default 'Mustami''/ah';
+alter table public.institutions alter column teacher_label set not null;
 
 insert into public.institutions (name, slug, dashboard_name, status)
 values ('Lembaga Utama', 'lembaga-utama', 'HafalanKu', 'approved')

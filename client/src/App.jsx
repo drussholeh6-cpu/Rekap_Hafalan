@@ -21,6 +21,8 @@ const sum = (a) => a.reduce((x, y) => x + y, 0);
 const pageCount = (row) => Math.max(1, (row.h_akhir ?? row.h) - row.h + 1);
 const pageRange = (row) => row.h_akhir != null && row.h_akhir !== row.h ? `${row.h}-${row.h_akhir}` : String(row.h);
 const circ = 2 * Math.PI * 34;
+const localizeTeacherLabel = (info, teacherLabel) =>
+  [info[0], info[1].map((text) => text.replaceAll("Mustami'/ah", teacherLabel))];
 
 export default function App() {
   const institutionSlug = window.location.pathname.split('/').filter(Boolean)[0] || '';
@@ -40,6 +42,8 @@ export default function App() {
   const [institution, setInstitution] = useState(null);
   const [theme, setTheme] = useState(() => localStorage.getItem('hafalanku-theme') === 'dark' ? 'dark' : 'light');
   const role = auth?.profile?.role; const [page, setPage] = useState('dash'); const [side, setSide] = useState(false);
+  const teacherLabel = institution?.teacher_label || "Mustami'/ah";
+  const roleLabel = role === 'ustadz' ? teacherLabel : ROLE_LABEL[role];
   const [santri, setSantri] = useState([]); const [setoran, setSetoran] = useState([]); const [ujian, setUjian] = useState([]); const [users, setUsers] = useState([]);
   const [blocked, setBlocked] = useState(false); const [msg, setMsg] = useState(''); const [pre, setPre] = useState('');
   const [dashGroup, setDashGroup] = useState('all'); const [dashMustami, setDashMustami] = useState('all');
@@ -293,12 +297,12 @@ export default function App() {
   const go = (k) => { setPage(k); setSide(false); };
   const pickRange = (v) => { setRange(v); setActive(v - 1); };
   const stats = [[Users, 'Santri', dashboardSantri.length, role === 'ustadz' ? 'bimbingan' : 'terdaftar'],
-    ...(role !== 'ustadz' ? [[UserCheck, "Mustami'/ah", users.length, `${users.filter((u) => u.on).length} akses aktif`]] : []),
+    ...(role !== 'ustadz' ? [[UserCheck, teacherLabel, users.length, `${users.filter((u) => u.on).length} akses aktif`]] : []),
     [Layers, 'Kelompok', new Set(dashboardSantri.map((s) => s.group || s.k).filter(Boolean)).size, 'berdasarkan kelompok'], [PenLine, 'Setor hari ini', done.size, `dari ${dashboardSantri.length} santri`], [GraduationCap, 'Ujian bulan ini', ujianBulan, 'tercatat']];
   const tabs = <div className="rtabs">{[7, 30].map((v) => <button key={v} className={range === v ? 'on' : ''} onClick={() => pickRange(v)}>{v} hari</button>)}</div>;
   const sub = (txt) => (all.length ? `Rata-rata ${txt} dalam ${n} hari terakhir` : 'Belum ada setoran di rentang ini');
   const dashboardGroups = [...new Set(santri.map((student) => student.group || student.k).filter(Boolean))].sort();
-  const guide = INFO[role === 'ustadz' ? 'guideU' : 'guideA'];
+  const guide = localizeTeacherLabel(INFO[role === 'ustadz' ? 'guideU' : 'guideA'], teacherLabel);
   const installDialog = installHelp && <div className="ov" onClick={() => setInstallHelp('')}>
     <section className="card pad modal install-modal" role="dialog" aria-modal="true" aria-labelledby="install-help-title" onClick={(event) => event.stopPropagation()}>
       <div className="install-modal-head"><h2 id="install-help-title">{installHelp === 'installed' ? 'Aplikasi sudah terpasang' : 'Pasang Rekap Hafalan'}</h2>
@@ -329,6 +333,9 @@ export default function App() {
           onLogin={signIn}
           notice={loginNotice}
           institutionName={routeInstitution?.dashboard_name || routeInstitution?.name}
+          teacherLabel={routeInstitution?.teacher_label || "Mustami'/ah"}
+          theme={theme}
+          onToggleTheme={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')}
           onRegister={institutionSlug ? undefined : () => setRegistrationView(true)}
         />}
     {installDialog}
@@ -343,7 +350,7 @@ export default function App() {
           <button type="button" className="ni install-app-nav" onClick={installApp}><Download size={18} />Install aplikasi</button>
         </nav>
         <div className="prof">
-          <div className="pr1"><span className="av">{auth.profile.nama.slice(0, 2).toUpperCase()}</span><div><b>{auth.profile.nama}</b><small>{ROLE_LABEL[role]}</small></div></div>
+          <div className="pr1"><span className="av">{auth.profile.nama.slice(0, 2).toUpperCase()}</span><div><b>{auth.profile.nama}</b><small>{roleLabel}</small></div></div>
           <button className="gb sm" onClick={signOut}><LogOut size={15} /> Keluar</button>
         </div>
       </aside>
@@ -352,18 +359,18 @@ export default function App() {
       <div className="mainw">
         <div className="mtop"><button className="gb ic" aria-label="Buka menu" onClick={() => setSide(true)}><Menu size={18} /></button><b>{institution?.dashboard_name || 'HafalanKu'}</b></div>
         <main className="page">
-          <div className="ph"><div><h1>{page === 'dash' ? `Selamat datang, ${auth.profile.nama}` : TITLE[page]}</h1>{page === 'dash' && <small>{ROLE_LABEL[role]} · {role === 'ustadz' ? `${santri.length} santri bimbingan` : 'Semua kelompok'}</small>}</div>
-            <div className="acts header-actions">{page === 'dash' && !blocked && <><button className="gb sm" onClick={() => setInfo(INFO.new)}><Sparkles size={15} /> Apa yang baru</button><button className="gb sm" onClick={() => setInfo(guide)}><BookOpen size={15} /> Panduan aplikasi</button></>}
+          <div className="ph"><div><h1>{page === 'dash' ? `Selamat datang, ${auth.profile.nama}` : TITLE[page]}</h1>{page === 'dash' && <small>{roleLabel} · {role === 'ustadz' ? `${santri.length} santri bimbingan` : 'Semua kelompok'}</small>}</div>
+            <div className="acts header-actions">            {page === 'dash' && !blocked && <><button className="gb sm" onClick={() => setInfo(localizeTeacherLabel(INFO.new, teacherLabel))}><Sparkles size={15} /> Apa yang baru</button><button className="gb sm" onClick={() => setInfo(guide)}><BookOpen size={15} /> Panduan aplikasi</button></>}
               <button type="button" className="gb sm theme-toggle" aria-label={`Aktifkan mode ${theme === 'dark' ? 'terang' : 'gelap'}`} title={`Mode ${theme === 'dark' ? 'terang' : 'gelap'}`}
                 onClick={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}<span>{theme === 'dark' ? 'Terang' : 'Gelap'}</span></button></div></div>
-          {blocked ? <section className="card pad"><h2>Akses menunggu persetujuan</h2><p className="mu">Akun Mustami'/ah Anda belum diaktifkan. Silakan konfirmasi kepada pihak pondok agar akses dapat dibuka.</p></section> : <>
+          {blocked ? <section className="card pad"><h2>Akses menunggu persetujuan</h2><p className="mu">Akun {teacherLabel} Anda belum diaktifkan. Silakan konfirmasi kepada pihak pondok agar akses dapat dibuka.</p></section> : <>
             {page === 'dash' && <>
             {role !== 'ustadz' && <div className="card pad bar dash-filters"><label><span>Kelompok</span><select value={dashGroup} onChange={(event) => setDashGroup(event.target.value)}><option value="all">Semua kelompok</option>{dashboardGroups.map((group) => <option key={group} value={group}>{group}</option>)}</select></label>
-              <label><span>Mustami'/ah</span><select value={dashMustami} onChange={(event) => setDashMustami(event.target.value)}><option value="all">Semua Mustami'/ah</option>{users.map((user) => <option key={user.id} value={user.id}>{user.n}</option>)}</select></label></div>}
+              <label><span>{teacherLabel}</span><select value={dashMustami} onChange={(event) => setDashMustami(event.target.value)}><option value="all">Semua {teacherLabel}</option>{users.map((user) => <option key={user.id} value={user.id}>{user.n}</option>)}</select></label></div>}
               <div className="bans">
                 <div className="card ban"><span className="bi"><PenLine size={18} /></span><div><b>{belum > 0 ? `${belum} santri belum setor hari ini` : 'Semua santri sudah setor hari ini'}</b><small>{belum > 0 ? 'Catat setoran sebelum hari berakhir' : 'Tidak ada yang tertinggal'}</small></div><button className="gb sm" onClick={() => { setPre(''); go('setoran'); }}>Isi setoran</button></div>
                 {role !== 'ustadz'
-                  ? <div className="card ban"><span className="bi"><Users size={18} /></span><div><b>{users.filter((u) => !u.on).length} akun Mustami'/ah nonaktif</b><small>Atur siapa saja yang boleh masuk</small></div><button className="gb sm" onClick={() => go('users')}>Atur akses</button></div>
+                  ? <div className="card ban"><span className="bi"><Users size={18} /></span><div><b>{users.filter((u) => !u.on).length} akun {teacherLabel} nonaktif</b><small>Atur siapa saja yang boleh masuk</small></div><button className="gb sm" onClick={() => go('users')}>Atur akses</button></div>
                   : <div className="card ban"><span className="bi"><GraduationCap size={18} /></span><div><b>Catat hasil ujian</b><small>Tasmi’, kenaikan juz, dan ujian akhir</small></div><button className="gb sm" onClick={() => go('ujian')}>Catat ujian</button></div>}
               </div>
               <div className="stats5">{stats.map(([I, l, v, s]) => <div className="card stat" key={l}><span className="sl"><I size={15} /> {l}</span><b>{v}</b><small>{s}</small></div>)}</div>
@@ -388,10 +395,10 @@ export default function App() {
             </>}
             {page === 'setoran' && <SetoranPage key={pre} pre={pre} santri={santri} rows={setoran} onAdd={add('setoran', setSetoran, setoran)} onUpdate={updateSetoran} onDelete={deleteSetoran} />}
             {page === 'ujian' && <UjianPage santri={santri} rows={ujian} institution={institution} onAdd={add('ujian', setUjian, ujian)} />}
-            {page === 'laporan' && <LaporanPage santri={santri} rows={setoran} mustami={users} />}
+            {page === 'laporan' && <LaporanPage santri={santri} rows={setoran} mustami={users} teacherLabel={teacherLabel} />}
             {page === 'laporan-ujian' && <LaporanUjianPage santri={santri} rows={ujian} institution={institution} />}
-            {page === 'users' && <UsersPage users={users} call={call} reload={reload} />}
-            {page === 'data' && <DataPage santri={santri} mustami={users} call={call} reload={reload} />}
+            {page === 'users' && <UsersPage users={users} call={call} reload={reload} teacherLabel={teacherLabel} />}
+            {page === 'data' && <DataPage santri={santri} mustami={users} call={call} reload={reload} teacherLabel={teacherLabel} />}
             {page === 'institutions' && <InstitutionsPage role={role} institutionId={auth.profile.institution_id} call={call} reload={reload} onInstitutionUpdated={onInstitutionUpdated} />}
             {page === 'log' && <LogPage call={call} />}
           </>}

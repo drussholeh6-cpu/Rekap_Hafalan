@@ -452,6 +452,10 @@ async function patchInstitution(id, body, auth, env) {
   const name = string(body?.name, 3, 100);
   const dashboardName = string(body?.dashboardName, 2, 60);
   if (!name || !dashboardName) return json({ error: 'Nama lembaga atau dashboard tidak valid.' }, 400);
+  const teacherLabel = string(body?.teacherLabel, 2, 30);
+  if (!['Mustami\'/ah', 'Ustadz/ah'].includes(teacherLabel)) {
+    return json({ error: 'Nama peran pembimbing tidak valid.' }, 400);
+  }
   const phone = typeof body?.phone === 'string' ? body.phone.trim() : '';
   const address = typeof body?.address === 'string' ? body.address.trim() : '';
   const logoUrl = typeof body?.logoUrl === 'string' ? body.logoUrl.trim() : '';
@@ -485,6 +489,7 @@ async function patchInstitution(id, body, auth, env) {
     body: {
       name,
       dashboard_name: dashboardName,
+      teacher_label: teacherLabel,
       phone: phone || null,
       address: address || null,
       logo_url: logoUrl || null,
