@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rekap-hafalan-static-v1';
+const CACHE_NAME = 'rekap-hafalan-static-v2';
 const APP_SHELL = ['/', '/manifest.webmanifest', '/icons/app-icon.svg', '/icons/app-icon-192.png', '/icons/app-icon-512.png'];
 
 self.addEventListener('install', (event) => {

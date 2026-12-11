@@ -321,9 +321,6 @@ export default function App() {
   }
   if (authLoading) return <div className="login-shell"><p className="mu">Memeriksa sesi…</p></div>;
   if (!auth) return <>
-    <button type="button" className="gb sm login-install-toggle" onClick={installApp}><Download size={15} />Install aplikasi</button>
-    <button type="button" className="gb sm theme-toggle login-theme-toggle" aria-label={`Aktifkan mode ${theme === 'dark' ? 'terang' : 'gelap'}`} title={`Mode ${theme === 'dark' ? 'terang' : 'gelap'}`}
-      onClick={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}<span>{theme === 'dark' ? 'Terang' : 'Gelap'}</span></button>
     {activationToken
       ? <ActivationPage onActivate={activate} />
       : registrationView

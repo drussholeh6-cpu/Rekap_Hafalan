@@ -1,0 +1,12 @@
+name = "rekap-hafalan"
+main = "worker/index.js"
+compatibility_date = "2025-01-01"
+
+[assets]
+directory = "./client/dist"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+not_found_handling = "single-page-application"
+
+[vars]
+PUBLIC_APP_URL = "https://rekap-hafalan.drussholeh6.workers.dev"

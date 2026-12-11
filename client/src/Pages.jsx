@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Search, Trash2, Plus, X, Clock, LogIn, ShieldCheck, Eye, EyeOff, Download, Upload, Copy } from 'lucide-react';
+import { Search, Trash2, Plus, X, Clock, LogIn, ShieldCheck, Eye, EyeOff, Download, Upload, Copy, BookOpen, BarChart3, UsersRound, CheckCircle2 } from 'lucide-react';
 
 const LBL = { 1: 'Perlu bimbingan', 2: 'Kurang lancar', 3: 'Cukup lancar', 4: 'Lancar', 5: 'Sangat lancar / Mutqin' };
 export const stars = (n) => '★'.repeat(n) + '☆'.repeat(5 - n);
@@ -877,25 +877,109 @@ export function LoginPage({ onLogin, notice, onRegister, institutionName }) {
       setBusy(false);
     }
   };
-  return (
-    <div className="login-shell">
-      <form className="card login-card" onSubmit={submit}>
-        <span className="login-mark"><ShieldCheck size={23} /></span>
-        <h1>Masuk ke {institutionName || 'HafalanKu'}</h1>
-        <p className="mu">Mustami'/ah masuk dengan nama.</p>
-        <label htmlFor="login-identifier">Username Mustami'/ah atau email</label>
-        <input id="login-identifier" autoComplete="username" value={identifier} onChange={(e) => setIdentifier(e.target.value)} required />
-        <label htmlFor="login-password">Password</label>
-        <div className="password-field">
-          <input id="login-password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-          <button type="button" className="password-toggle" aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'} aria-pressed={showPassword} onClick={() => setShowPassword((visible) => !visible)}>
-            {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-          </button>
+  const loginCard = (
+    <form id="masuk" className={`card ${institutionName ? 'institution-login-card' : 'landing-login-card'}`} onSubmit={submit}>
+      <span className="login-mark"><ShieldCheck size={23} /></span>
+      <h2>Masuk ke {institutionName || 'HafalanKu'}</h2>
+      <p className="mu">Mustami'/ah masuk dengan nama pengguna.</p>
+      <label htmlFor="login-identifier">Username Mustami'/ah atau email</label>
+      <input id="login-identifier" autoComplete="username" value={identifier} onChange={(e) => setIdentifier(e.target.value)} required />
+      <label htmlFor="login-password">Password</label>
+      <div className="password-field">
+        <input id="login-password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+        <button type="button" className="password-toggle" aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'} aria-pressed={showPassword} onClick={() => setShowPassword((visible) => !visible)}>
+          {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+        </button>
+      </div>
+      {error && <p className="login-error" role="alert">{error}</p>}
+      <button className="gb pri login-submit" disabled={busy}><LogIn size={16} />{busy ? 'Memeriksa…' : 'Masuk'}</button>
+      {onRegister && <button type="button" className="gb login-submit" onClick={onRegister}>Daftar Lembaga Baru</button>}
+    </form>
+  );
+
+  if (institutionName) {
+    return (
+      <div className="institution-login-shell">
+        <div className="institution-login-brand">
+          <span className="landing-brand-icon"><BookOpen size={20} /></span>
+          <span>Hafalan<span>Ku</span></span>
         </div>
-        {error && <p className="login-error" role="alert">{error}</p>}
-        <button className="gb pri login-submit" disabled={busy}><LogIn size={16} />{busy ? 'Memeriksa…' : 'Masuk'}</button>
-        {onRegister && <button type="button" className="gb login-submit" onClick={onRegister}>Daftar Lembaga Baru</button>}
-      </form>
+        <section className="institution-login-layout">
+          <div className="institution-login-copy">
+            <span className="landing-eyebrow">Portal lembaga</span>
+            <h1>{institutionName}</h1>
+            <p>Masuk untuk mencatat setoran, ujian, dan memantau perkembangan hafalan santri.</p>
+            <div className="institution-login-benefits">
+              <span><CheckCircle2 size={17} /> Data lembaga terpisah</span>
+              <span><CheckCircle2 size={17} /> Akses sesuai peran pengguna</span>
+              <span><CheckCircle2 size={17} /> Dapat dipakai dari perangkat apa pun</span>
+            </div>
+          </div>
+          {loginCard}
+        </section>
+      </div>
+    );
+  }
+
+  return (
+    <div className="landing-shell">
+      <header className="landing-nav">
+        <a href="/" className="landing-brand" aria-label="HafalanKu">
+          <span className="landing-brand-icon"><BookOpen size={20} /></span>
+          <span>Hafalan<span>Ku</span></span>
+        </a>
+        <nav aria-label="Navigasi utama">
+          <a href="#fitur">Fitur</a>
+          <a href="#keamanan">Keamanan</a>
+          <a href="#masuk">Masuk</a>
+        </nav>
+        {onRegister && <button type="button" className="gb pri landing-nav-cta" onClick={onRegister}>Daftar lembaga</button>}
+      </header>
+
+      <main>
+        <section className="landing-hero">
+          <div className="landing-hero-copy">
+            <span className="landing-eyebrow">Rekap hafalan jadi lebih mudah</span>
+            <h1>Catat, pantau, dan kelola hafalan santri dalam satu aplikasi</h1>
+            <p>HafalanKu membantu admin dan Mustami'/ah mencatat setoran, ujian, dan perkembangan santri tanpa pencatatan manual yang rumit.</p>
+            <div className="landing-actions">
+              <a className="gb pri" href="#masuk">Mulai masuk</a>
+              <a className="gb" href="#fitur">Lihat fitur</a>
+            </div>
+            <small className="landing-note"><CheckCircle2 size={15} /> Aman, praktis, dan dapat dipakai dari perangkat apa pun</small>
+          </div>
+
+          {loginCard}
+        </section>
+
+        <section className="landing-stats" aria-label="Ringkasan aplikasi">
+          <div><strong>1 aplikasi</strong><span>Untuk setoran dan ujian</span></div>
+          <div><strong>Realtime</strong><span>Data tersimpan aman</span></div>
+          <div><strong>Multi lembaga</strong><span>Data tetap terpisah</span></div>
+        </section>
+
+        <section id="fitur" className="landing-features">
+          <div className="landing-section-heading">
+            <span>Fitur utama</span>
+            <h2>Semua yang dibutuhkan untuk mengelola hafalan</h2>
+          </div>
+          <div className="landing-feature-grid">
+            <article className="card landing-feature"><span><BookOpen size={22} /></span><h3>Catat setoran</h3><p>Masukkan jenis setoran, juz, rentang halaman, dan catatan secara cepat.</p></article>
+            <article className="card landing-feature"><span><BarChart3 size={22} /></span><h3>Pantau laporan</h3><p>Lihat perkembangan santri dan ringkasan hafalan dalam laporan yang mudah dibaca.</p></article>
+            <article className="card landing-feature"><span><UsersRound size={22} /></span><h3>Kelola lembaga</h3><p>Atur santri, Mustami'/ah, akses pengguna, dan lembaga dalam satu tempat.</p></article>
+          </div>
+        </section>
+
+        <section id="keamanan" className="landing-security">
+          <ShieldCheck size={28} />
+          <div><h2>Akses aman untuk setiap pengguna</h2><p>Login, hak akses, dan data lembaga dipisahkan sehingga setiap pengguna hanya melihat informasi yang sesuai.</p></div>
+        </section>
+      </main>
+
+      <footer className="landing-footer">
+        <span>HafalanKu — aplikasi rekap hafalan santri</span>
+        <a href="#masuk">Masuk ke aplikasi</a>
+      </footer>
     </div>
   );
 }
@@ -965,22 +1049,42 @@ export function InstitutionRegistrationPage({ onClose }) {
       setBusy(false);
     }
   };
-  return <div className="login-shell"><form className="card login-card" onSubmit={submit}>
-    <span className="login-mark"><ShieldCheck size={23} /></span>
-    <h1>Daftar Lembaga</h1>
-    <p className="mu">Lengkapi data lembaga. Pendaftaran akan diperiksa oleh superadmin.</p>
-    <label>Nama lembaga</label><input value={form.institutionName} onChange={set('institutionName')} required />
-    <label>Nama dashboard</label><input value={form.dashboardName} onChange={set('dashboardName')} placeholder="Opsional" />
-    <label>Nomor telepon lembaga</label><input value={form.institutionPhone} onChange={set('institutionPhone')} placeholder="Contoh: 081234567890" required />
-    <label>Alamat lembaga</label><textarea value={form.institutionAddress} onChange={set('institutionAddress')} />
-    <label>Nama pendaftar</label><input value={form.applicantName} onChange={set('applicantName')} required />
-    <label>Email pendaftar</label><input type="email" value={form.applicantEmail} onChange={set('applicantEmail')} required />
-    <label>Nomor telepon pendaftar</label><input value={form.applicantPhone} onChange={set('applicantPhone')} placeholder="Opsional" />
-    {error && <p className="login-error" role="alert">{error}</p>}
-    {message && <p className="login-error" role="status">{message}</p>}
-    <button className="gb pri login-submit" disabled={busy}>{busy ? 'Mengirim…' : 'Kirim Pendaftaran'}</button>
-    <button type="button" className="gb login-submit" onClick={onClose}>Kembali ke Login</button>
-  </form></div>;
+  return <div className="institution-registration-shell">
+    <div className="institution-registration-layout">
+      <section className="institution-registration-copy">
+        <span className="landing-brand-icon"><BookOpen size={22} /></span>
+        <span className="landing-eyebrow">Pendaftaran lembaga</span>
+        <h1>Kelola hafalan santri dengan lebih teratur</h1>
+        <p>Daftarkan lembaga Anda untuk mendapatkan portal khusus, pengelolaan pengguna, dan laporan perkembangan hafalan.</p>
+        <div className="institution-registration-benefits">
+          <span><CheckCircle2 size={18} /> Portal lembaga khusus</span>
+          <span><CheckCircle2 size={18} /> Admin dan Mustami'/ah terpisah</span>
+          <span><CheckCircle2 size={18} /> Pendaftaran diperiksa superadmin</span>
+        </div>
+      </section>
+      <form className="card institution-registration-card" onSubmit={submit}>
+        <div className="institution-registration-head">
+          <span className="login-mark"><ShieldCheck size={23} /></span>
+          <div><h2>Daftar Lembaga</h2><p className="mu">Lengkapi data lembaga dan pendaftar.</p></div>
+        </div>
+        <div className="institution-registration-grid">
+          <label>Nama lembaga<input value={form.institutionName} onChange={set('institutionName')} required /></label>
+          <label>Nama dashboard<input value={form.dashboardName} onChange={set('dashboardName')} placeholder="Opsional" /></label>
+          <label>Nomor telepon lembaga<input value={form.institutionPhone} onChange={set('institutionPhone')} placeholder="Contoh: 081234567890" required /></label>
+          <label>Nama pendaftar<input value={form.applicantName} onChange={set('applicantName')} required /></label>
+          <label>Email pendaftar<input type="email" value={form.applicantEmail} onChange={set('applicantEmail')} required /></label>
+          <label>Nomor telepon pendaftar<input value={form.applicantPhone} onChange={set('applicantPhone')} placeholder="Opsional" /></label>
+          <label className="institution-registration-full">Alamat lembaga<textarea value={form.institutionAddress} onChange={set('institutionAddress')} rows={3} /></label>
+        </div>
+        {error && <p className="login-error" role="alert">{error}</p>}
+        {message && <p className="registration-success" role="status">{message}</p>}
+        <div className="institution-registration-actions">
+          <button type="button" className="gb" onClick={onClose}>Kembali ke Login</button>
+          <button className="gb pri" disabled={busy}>{busy ? 'Mengirim…' : 'Kirim Pendaftaran'}</button>
+        </div>
+      </form>
+    </div>
+  </div>;
 }
 
 const normalizeInstitution = (institution) => ({

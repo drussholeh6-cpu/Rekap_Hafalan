@@ -62,3 +62,10 @@ File `.env` diabaikan Git.
 - Tambahkan `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, dan `PUBLIC_APP_URL` pada Project Settings > Environment Variables di Vercel. Jangan menaruh Supabase service-role key di variabel `VITE_*` atau frontend.
 - Tidak ada binding antar-service: browser memanggil public route `/api/*`, sedangkan server hanya mengakses Supabase dan layanan Apps Script terkait.
 - Untuk mencoba routing multi-service secara lokal, gunakan `vercel dev`.
+
+## Deploy mandiri ke Cloudflare
+- `wrangler.toml` mengarahkan Worker ke build Vite pada `client/dist` dan menjalankan backend API langsung dari `worker/api.js`.
+- Backend Cloudflare berkomunikasi langsung dengan Supabase, sehingga Vercel tidak diperlukan.
+- Pasang secret Supabase pada Worker dengan `wrangler secret put SUPABASE_URL`, `wrangler secret put SUPABASE_ANON_KEY`, dan `wrangler secret put SUPABASE_SERVICE_ROLE_KEY`.
+- `PUBLIC_APP_URL` pada `wrangler.toml` harus memakai domain Cloudflare yang benar untuk tautan aktivasi lembaga.
+- Jalankan `npm run deploy:cloudflare` untuk build frontend dan deploy Worker. Script tersebut menggunakan Wrangler yang telah ditambahkan sebagai dev dependency.
