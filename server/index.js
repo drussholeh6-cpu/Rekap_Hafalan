@@ -254,7 +254,7 @@ app.patch('/api/institutions/:id', async (req, res) => {
   if (name.length < 3 || name.length > 100) return res.status(400).json({ error: 'Nama lembaga harus 3–100 karakter.' });
   if (dashboardName.length < 2 || dashboardName.length > 60) return res.status(400).json({ error: 'Nama dashboard harus 2–60 karakter.' });
   const teacherLabel = typeof body.teacherLabel === 'string' ? body.teacherLabel.trim() : '';
-  if (!['Mustami\'/ah', 'Ustadz/ah'].includes(teacherLabel)) {
+  if (teacherLabel !== 'Ustadz/ah') {
     return res.status(400).json({ error: 'Nama peran pembimbing tidak valid.' });
   }
 
@@ -471,22 +471,22 @@ app.get('/api/users', async (req, res) => {
     });
     return res.json(users);
   } catch (error) {
-    console.error("Gagal mengambil daftar akun Mustami'/ah:", error);
-    return res.status(502).json({ error: "Gagal mengambil daftar akun Mustami'/ah dari Supabase." });
+    console.error("Gagal mengambil daftar akun Ustadz/ah:", error);
+    return res.status(502).json({ error: "Gagal mengambil daftar akun Ustadz/ah dari Supabase." });
   }
 });
 
 app.post('/api/users', async (req, res) => {
   if (!['admin', 'developer'].includes(req.auth.role)) return res.status(403).json({ error: 'Khusus admin.' });
   const nama = typeof req.body?.n === 'string' ? req.body.n.trim() : '';
-  if (nama.length < 2 || nama.length > 80) return res.status(400).json({ error: "Nama Mustami'/ah harus 2–80 karakter." });
+  if (nama.length < 2 || nama.length > 80) return res.status(400).json({ error: "Nama Ustadz/ah harus 2–80 karakter." });
   const username = typeof req.body?.username === 'string' ? req.body.username.trim().toLowerCase() : '';
   if (!/^[a-z0-9._-]{3,40}$/.test(username)) {
     return res.status(400).json({ error: 'Username harus 3–40 karakter: huruf, angka, titik, garis bawah, atau tanda hubung.' });
   }
   const password = req.body?.password;
   if (typeof password !== 'string' || password.length < 8) {
-    return res.status(400).json({ error: "Password Mustami'/ah minimal 8 karakter." });
+    return res.status(400).json({ error: "Password Ustadz/ah minimal 8 karakter." });
   }
 
   try {
@@ -509,7 +509,7 @@ app.post('/api/users', async (req, res) => {
     });
   } catch (error) {
     const status = isSupabaseAuthError(error) ? error.status : 502;
-    return res.status(status).json({ error: error.message || "Gagal membuat akun Mustami'/ah." });
+    return res.status(status).json({ error: error.message || "Gagal membuat akun Ustadz/ah." });
   }
 });
 
@@ -518,7 +518,7 @@ app.patch('/api/users/:id', async (req, res) => {
   if (typeof req.body?.on !== 'boolean') return res.status(400).json({ error: 'Status akses tidak valid.' });
   try {
     const profile = await setUstadzAccountActive(req.params.id, req.body.on, req.auth.institution_id);
-    if (!profile) return res.status(404).json({ error: "Akun Mustami'/ah tidak ditemukan di lembaga ini." });
+    if (!profile) return res.status(404).json({ error: "Akun Ustadz/ah tidak ditemukan di lembaga ini." });
     return res.json({
       id: profile.app_user_id || profile.id,
       n: profile.nama,
@@ -529,7 +529,7 @@ app.patch('/api/users/:id', async (req, res) => {
       hasLogin: true,
     });
   } catch (error) {
-    console.error("Gagal mengubah akses akun Mustami'/ah:", error);
+    console.error("Gagal mengubah akses akun Ustadz/ah:", error);
     return res.status(502).json({ error: 'Gagal mengubah akses akun di Supabase.' });
   }
 });
@@ -539,7 +539,7 @@ app.delete('/api/users/:id', async (req, res) => {
   try {
     const profiles = await listUstadzProfiles(req.auth.institution_id);
     if (!profiles.some((profile) => (profile.app_user_id || profile.id) === req.params.id)) {
-      return res.status(404).json({ error: "Akun Mustami'/ah tidak ditemukan di lembaga ini." });
+      return res.status(404).json({ error: "Akun Ustadz/ah tidak ditemukan di lembaga ini." });
     }
     if (hasSetoranPersistenceSettings()) {
       if (!isSetoranPersistenceReady()) {
@@ -550,8 +550,8 @@ app.delete('/api/users/:id', async (req, res) => {
     await deleteUstadzAccount(req.params.id, req.auth.institution_id);
     return res.json({ ok: true });
   } catch (error) {
-    console.error("Gagal menghapus akun Mustami'/ah:", error);
-    return res.status(502).json({ error: "Gagal menghapus akun Mustami'/ah dari Supabase." });
+    console.error("Gagal menghapus akun Ustadz/ah:", error);
+    return res.status(502).json({ error: "Gagal menghapus akun Ustadz/ah dari Supabase." });
   }
 });
 
@@ -583,7 +583,7 @@ app.post('/api/santri', async (req, res, next) => {
   try {
     const teachers = await listUstadzProfiles(req.auth.institution_id);
     const teacher = teachers.find((profile) => (profile.app_user_id || profile.id) === req.body?.u);
-    if (!teacher) return res.status(400).json({ error: "Pilih Mustami'/ah yang terdaftar di lembaga ini." });
+    if (!teacher) return res.status(400).json({ error: "Pilih Ustadz/ah yang terdaftar di lembaga ini." });
     const student = await createPersistedSantri({
       n: name,
       group: typeof req.body?.group === 'string' ? req.body.group.trim() : '',
@@ -616,7 +616,7 @@ app.post('/api/santri/import', async (req, res, next) => {
         || profile.username?.toLowerCase() === teacherName
         || profile.nama.toLowerCase() === teacherName);
       if (name.length < 2 || name.length > 80 || !['Laki-laki', 'Perempuan'].includes(gender) || !teacher) {
-        return res.status(400).json({ error: 'Data import tidak valid. Periksa nama, jenis kelamin, dan Mustami’/ah lembaga ini.' });
+        return res.status(400).json({ error: 'Data import tidak valid. Periksa nama, jenis kelamin, dan Ustadz/ah lembaga ini.' });
       }
       students.push({
         n: name,
@@ -667,7 +667,7 @@ app.patch('/api/santri/:id', async (req, res, next) => {
     if (teacherId) {
       const teachers = await listUstadzProfiles(req.auth.institution_id);
       if (!teachers.some((profile) => (profile.app_user_id || profile.id) === teacherId)) {
-        return res.status(400).json({ error: "Mustami'/ah tidak terdaftar di lembaga ini." });
+        return res.status(400).json({ error: "Ustadz/ah tidak terdaftar di lembaga ini." });
       }
     }
     const updated = await updatePersistedSantri(id, teacherId, req.auth.institution_id);
@@ -675,7 +675,7 @@ app.patch('/api/santri/:id', async (req, res, next) => {
     return res.json(updated);
   } catch (error) {
     console.error('Gagal mengubah pembimbing santri:', error);
-    return res.status(502).json({ error: "Gagal mengubah Mustami'/ah santri di Supabase." });
+    return res.status(502).json({ error: "Gagal mengubah Ustadz/ah santri di Supabase." });
   }
 });
 

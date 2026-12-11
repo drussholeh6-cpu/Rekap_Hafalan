@@ -3,8 +3,8 @@
     npm run dev                   # web :5173, API :4000
     npm run build                 # build frontend
 
-Peran: Super Admin (developer), Admin, dan Mustami'/ah. Setiap peran masuk dengan akun masing-masing.
-Admin membuat akun Mustami'/ah dan mengatur aksesnya di menu "Pengguna & Akses". Data santri maupun akun Mustami'/ah dapat diimpor memakai template Excel (.xlsx); keduanya menampilkan pratinjau sebelum disimpan.
+Peran: Super Admin (developer), Admin, dan Ustadz/ah. Setiap peran masuk dengan akun masing-masing.
+Admin membuat akun Ustadz/ah dan mengatur aksesnya di menu "Pengguna & Akses". Data santri maupun akun Ustadz/ah dapat diimpor memakai template Excel (.xlsx); keduanya menampilkan pratinjau sebelum disimpan.
 Data santri, setoran, ujian, akun, dan lembaga tersimpan di Supabase; data contoh pada `server/core.js` hanya menjadi fallback/demo. Apps Script mengambil setoran baru dan perubahan setoran secara berkala untuk Google Sheets.
 
 ## Menyimpan rekap setoran di Supabase dan Google Sheets
@@ -33,14 +33,14 @@ Data santri, setoran, ujian, akun, dan lembaga tersimpan di Supabase; data conto
 
 ## Login
 - Developer dan Admin masuk memakai email/password Supabase. Developer membuat akun Admin di Supabase dan mendaftarkan profil role `admin` dengan query di atas.
-- Admin membuat akun Mustami'/ah di **Pengguna & Akses** dengan nama lengkap, username unik, dan password (minimal 8 karakter). Username 3–40 karakter tanpa spasi; gunakan huruf, angka, titik, garis bawah, atau tanda hubung. Mustami'/ah login menggunakan username dan password tersebut.
-- Akun Mustami'/ah yang belum aktif perlu dikonfirmasi kepada pihak pondok; admin dapat mengaktifkannya di **Pengguna & Akses**.
-- Di **Dashboard**, Admin dapat memfilter ringkasan berdasarkan kelompok dan Mustami'/ah.
-- **Santri & Import** menyediakan tambah santri manual, pemetaan pembimbing, serta import Excel: unduh template, isi **Nama Santri**, **Kelompok**, **Jenis Kelamin** (Laki-laki/Perempuan), dan **Nama Mustami'/ah**, lalu tinjau pratinjau. Daftar santri dapat difilter berdasarkan kelompok/Mustami'/ah dan dihapus sekaligus; santri yang memiliki riwayat setoran atau ujian tetap dipertahankan.
-- **Pengguna & Akses** mendukung pemilihan dan penghapusan beberapa akun Mustami'/ah sekaligus. Santri tetap tersimpan dan dilepas dari pembimbing yang dihapus.
-- Di **Lembaga > Pengaturan Lembaga**, nama peran pembimbing dapat dipilih antara `Mustami'/ah` dan `Ustadz/ah`; pilihan ini digunakan di seluruh tampilan lembaga.
+- Admin membuat akun Ustadz/ah di **Pengguna & Akses** dengan nama lengkap, username unik, dan password (minimal 8 karakter). Username 3–40 karakter tanpa spasi; gunakan huruf, angka, titik, garis bawah, atau tanda hubung. Ustadz/ah login menggunakan username dan password tersebut.
+- Akun Ustadz/ah yang belum aktif perlu dikonfirmasi kepada pihak pondok; admin dapat mengaktifkannya di **Pengguna & Akses**.
+- Di **Dashboard**, Admin dapat memfilter ringkasan berdasarkan kelompok dan Ustadz/ah.
+- **Santri & Import** menyediakan tambah santri manual, pemetaan pembimbing, serta import Excel: unduh template, isi **Nama Santri**, **Kelompok**, **Jenis Kelamin** (Laki-laki/Perempuan), dan **Nama Ustadz/ah**, lalu tinjau pratinjau. Daftar santri dapat difilter berdasarkan kelompok/Ustadz/ah dan dihapus sekaligus; santri yang memiliki riwayat setoran atau ujian tetap dipertahankan.
+- **Pengguna & Akses** mendukung pemilihan dan penghapusan beberapa akun Ustadz/ah sekaligus. Santri tetap tersimpan dan dilepas dari pembimbing yang dihapus.
+- Di **Lembaga > Pengaturan Lembaga**, nama peran pembimbing adalah `Ustadz/ah`; pilihan ini digunakan di seluruh tampilan lembaga.
 - **Input Setoran** menyediakan pencarian santri melalui dropdown, rentang halaman mulai–sampai, riwayat berpaginasi, dan aksi edit/hapus setoran. Untuk Ziyadah, sistem menyarankan halaman lanjutan berdasarkan setoran terakhir; saran dapat diubah, dan setelah halaman 20 pengguna memilih juz berikutnya lalu mulai dari halaman 1.
-- **Laporan Setoran** menyediakan pencarian santri berdasarkan nama, kelompok, atau Mustami'/ah, filter minggu/bulan/rentang tanggal, rekap hari hadir dan jumlah setoran, pengurutan santri, serta ekspor Excel berisi ringkasan dan rincian setoran. Hari hadir dihitung satu kali per tanggal jika ada setoran.
+- **Laporan Setoran** menyediakan pencarian santri berdasarkan nama, kelompok, atau Ustadz/ah, filter minggu/bulan/rentang tanggal, rekap hari hadir dan jumlah setoran, pengurutan santri, serta ekspor Excel berisi ringkasan dan rincian setoran. Hari hadir dihitung satu kali per tanggal jika ada setoran.
 - Tombol di pojok halaman beralih antara mode terang/gelap dan mengingat pilihan pada browser.
 - Impor akun tersedia di **Pengguna & Akses**: unduh template Excel, isi **Nama Lengkap**, **Username**, dan **Password**, lalu tinjau pratinjau sebelum disimpan. Password minimal 8 karakter. File template berisi password; simpan dan bagikan dengan aman.
 - Impor menggunakan file Excel (`.xlsx`). Jalankan ulang `supabase/schema.sql` untuk menerapkan migrasi kolom `kelas` ke `kelompok` dan menambahkan halaman akhir setoran; data kelompok lama tetap dipertahankan, sedangkan jenis kelamin yang belum tercatat tetap kosong.

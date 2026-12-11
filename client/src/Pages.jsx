@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Search, Trash2, Plus, X, Clock, LogIn, ShieldCheck, Eye, EyeOff, Download, Upload, Copy, BookOpen, BarChart3, UsersRound, CheckCircle2, Sun, Moon } from 'lucide-react';
+import { Search, Trash2, Plus, X, Clock, LogIn, ShieldCheck, Eye, EyeOff, Download, Upload, Copy, BookOpen, BarChart3, UsersRound, CheckCircle2 } from 'lucide-react';
 
 const LBL = { 1: 'Perlu bimbingan', 2: 'Kurang lancar', 3: 'Cukup lancar', 4: 'Lancar', 5: 'Sangat lancar / Mutqin' };
 export const stars = (n) => '★'.repeat(n) + '☆'.repeat(5 - n);
@@ -447,7 +447,7 @@ export function LaporanUjianPage({ santri, rows, institution }) {
   </>;
 }
 
-export function LaporanPage({ santri, rows, mustami, teacherLabel = "Mustami'/ah" }) {
+export function LaporanPage({ santri, rows, mustami, teacherLabel = "Ustadz/ah" }) {
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState(null);
   const [sortBy, setSortBy] = useState('deposits');
@@ -669,7 +669,7 @@ export function LaporanPage({ santri, rows, mustami, teacherLabel = "Mustami'/ah
   </>;
 }
 
-export function DataPage({ santri, mustami, call, reload, teacherLabel = "Mustami'/ah" }) {
+export function DataPage({ santri, mustami, call, reload, teacherLabel = "Ustadz/ah" }) {
   const [groupFilter, setGroupFilter] = useState('all');
   const [teacherFilter, setTeacherFilter] = useState('all');
   const [selectedSantri, setSelectedSantri] = useState([]);
@@ -859,7 +859,7 @@ export function Table({ head, rows }) {
     {rows.length ? rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c}</td>)}</tr>) : <tr><td colSpan={head.length}>Belum ada data</td></tr>}</tbody></table></div>;
 }
 
-export function LoginPage({ onLogin, notice, onRegister, institutionName, teacherLabel = "Mustami'/ah", theme = 'light', onToggleTheme }) {
+export function LoginPage({ onLogin, notice, onRegister, institutionName, teacherLabel = "Ustadz/ah" }) {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -896,17 +896,9 @@ export function LoginPage({ onLogin, notice, onRegister, institutionName, teache
       {onRegister && <button type="button" className="gb login-submit" onClick={onRegister}>Daftar Lembaga Baru</button>}
     </form>
   );
-  const themeToggle = onToggleTheme && (
-    <button type="button" className="gb ic sm login-theme-toggle" aria-label={`Aktifkan mode ${theme === 'dark' ? 'terang' : 'gelap'}`}
-      title={`Mode ${theme === 'dark' ? 'terang' : 'gelap'}`} onClick={onToggleTheme}>
-      {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
-    </button>
-  );
-
   if (institutionName) {
     return (
       <div className="institution-login-shell">
-        {themeToggle}
         <div className="institution-login-brand">
           <span className="landing-brand-icon"><BookOpen size={20} /></span>
           <span>Hafalan<span>Ku</span></span>
@@ -930,7 +922,6 @@ export function LoginPage({ onLogin, notice, onRegister, institutionName, teache
 
   return (
     <div className="landing-shell">
-      {themeToggle}
       <header className="landing-nav">
         <a href="/" className="landing-brand" aria-label="HafalanKu">
           <span className="landing-brand-icon"><BookOpen size={20} /></span>
@@ -949,7 +940,7 @@ export function LoginPage({ onLogin, notice, onRegister, institutionName, teache
           <div className="landing-hero-copy">
             <span className="landing-eyebrow">Rekap hafalan jadi lebih mudah</span>
             <h1>Catat, pantau, dan kelola hafalan santri dalam satu aplikasi</h1>
-            <p>HafalanKu membantu admin dan Mustami'/ah mencatat setoran, ujian, dan perkembangan santri tanpa pencatatan manual yang rumit.</p>
+            <p>HafalanKu membantu admin dan Ustadz/ah mencatat setoran, ujian, dan perkembangan santri tanpa pencatatan manual yang rumit.</p>
             <div className="landing-actions">
               <a className="gb pri" href="#masuk">Mulai masuk</a>
               <a className="gb" href="#fitur">Lihat fitur</a>
@@ -974,7 +965,7 @@ export function LoginPage({ onLogin, notice, onRegister, institutionName, teache
           <div className="landing-feature-grid">
             <article className="card landing-feature"><span><BookOpen size={22} /></span><h3>Catat setoran</h3><p>Masukkan jenis setoran, juz, rentang halaman, dan catatan secara cepat.</p></article>
             <article className="card landing-feature"><span><BarChart3 size={22} /></span><h3>Pantau laporan</h3><p>Lihat perkembangan santri dan ringkasan hafalan dalam laporan yang mudah dibaca.</p></article>
-            <article className="card landing-feature"><span><UsersRound size={22} /></span><h3>Kelola lembaga</h3><p>Atur santri, Mustami'/ah, akses pengguna, dan lembaga dalam satu tempat.</p></article>
+            <article className="card landing-feature"><span><UsersRound size={22} /></span><h3>Kelola lembaga</h3><p>Atur santri, Ustadz/ah, akses pengguna, dan lembaga dalam satu tempat.</p></article>
           </div>
         </section>
 
@@ -1066,7 +1057,7 @@ export function InstitutionRegistrationPage({ onClose }) {
         <p>Daftarkan lembaga Anda untuk mendapatkan portal khusus, pengelolaan pengguna, dan laporan perkembangan hafalan.</p>
         <div className="institution-registration-benefits">
           <span><CheckCircle2 size={18} /> Portal lembaga khusus</span>
-          <span><CheckCircle2 size={18} /> Admin dan Mustami'/ah terpisah</span>
+          <span><CheckCircle2 size={18} /> Admin dan Ustadz/ah terpisah</span>
           <span><CheckCircle2 size={18} /> Pendaftaran diperiksa superadmin</span>
         </div>
       </section>
@@ -1097,7 +1088,7 @@ export function InstitutionRegistrationPage({ onClose }) {
 
 const normalizeInstitution = (institution) => ({
   ...institution,
-  teacher_label: institution?.teacher_label || "Mustami'/ah",
+  teacher_label: institution?.teacher_label || "Ustadz/ah",
   exam_criteria: Array.isArray(institution?.exam_criteria) && institution.exam_criteria.length
     ? institution.exam_criteria
     : [
@@ -1245,8 +1236,7 @@ export function InstitutionsPage({ role, institutionId, call, reload, onInstitut
         <label>Nama lembaga</label><input value={selected.name || ''} onChange={(event) => setSelected((current) => ({ ...current, name: event.target.value }))} />
         <label>Nama dashboard</label><input value={selected.dashboard_name || ''} onChange={(event) => setSelected((current) => ({ ...current, dashboard_name: event.target.value }))} />
         <label>Nama peran pembimbing</label>
-        <select value={selected.teacher_label || "Mustami'/ah"} onChange={(event) => setSelected((current) => ({ ...current, teacher_label: event.target.value }))}>
-          <option value="Mustami'/ah">Mustami’/ah</option>
+        <select value={selected.teacher_label || "Ustadz/ah"} onChange={(event) => setSelected((current) => ({ ...current, teacher_label: event.target.value }))}>
           <option value="Ustadz/ah">Ustadz/ah</option>
         </select>
         <label>Telepon</label><input value={selected.phone || ''} onChange={(event) => setSelected((current) => ({ ...current, phone: event.target.value }))} />
@@ -1296,7 +1286,7 @@ export function InstitutionsPage({ role, institutionId, call, reload, onInstitut
 }
 
 const fmt = (d) => new Date(d).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
-export function UsersPage({ users, call, reload, teacherLabel = "Mustami'/ah" }) {
+export function UsersPage({ users, call, reload, teacherLabel = "Ustadz/ah" }) {
   const [q, setQ] = useState(''); const [fl, setFl] = useState('all'); const [ed, setEd] = useState(null); const [del, setDel] = useState(null);
   const [selectedUsers, setSelectedUsers] = useState([]); const [deleteUsersBusy, setDeleteUsersBusy] = useState(false);
   const [importOpen, setImportOpen] = useState(false); const [importPreview, setImportPreview] = useState([]);
@@ -1402,8 +1392,8 @@ export function UsersPage({ users, call, reload, teacherLabel = "Mustami'/ah" })
     setImportError('');
     try {
       await downloadExcelTemplate({
-        fileName: 'template-import-mustamiah.xlsx',
-        sheetName: 'Data Mustami ah',
+        fileName: 'template-import-ustadzah.xlsx',
+        sheetName: 'Data Ustadz ah',
         columns: [
           { header: 'Nama Lengkap', key: 'nama', width: 32 },
           { header: 'Username', key: 'username', width: 24 },
@@ -1414,7 +1404,7 @@ export function UsersPage({ users, call, reload, teacherLabel = "Mustami'/ah" })
           'Username harus unik, 3–40 karakter, tanpa spasi; gunakan huruf, angka, titik, garis bawah, atau tanda hubung.',
           `${teacherLabel} login menggunakan username pada template dan password minimal 8 karakter.`,
           'Simpan template dengan akses terbatas karena file ini memuat password awal.',
-          "Jangan mengubah atau menghapus nama kolom pada sheet Data Mustami ah.",
+          "Jangan mengubah atau menghapus nama kolom pada sheet Data Ustadz ah.",
         ],
         textColumns: [2, 3],
       });

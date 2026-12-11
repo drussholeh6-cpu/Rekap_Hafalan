@@ -3,12 +3,12 @@ import { BookOpen, LayoutDashboard, PenLine, GraduationCap, Users, UserCheck, La
 import Chart, { Bars } from './Chart.jsx';
 import { SetoranPage, UjianPage, LaporanPage, LaporanUjianPage, DataPage, UsersPage, LogPage, LoginPage, ActivationPage, InstitutionRegistrationPage, InstitutionsPage, Table, stars } from './Pages.jsx';
 
-const ROLE_LABEL = { developer: 'Super Admin', admin: 'Admin', ustadz: "Mustami'/ah" };
+const ROLE_LABEL = { developer: 'Super Admin', admin: 'Admin', ustadz: "Ustadz/ah" };
 const TITLE = { dash: 'Dashboard', setoran: 'Input Setoran', ujian: 'Input Ujian', laporan: 'Laporan Setoran', 'laporan-ujian': 'Laporan Ujian', users: 'Pengguna & Akses', data: 'Santri & Import', institutions: 'Lembaga', log: 'Log Sistem' };
 const INFO = {
-  new: ['Apa yang baru', ['Waktu setoran dicatat otomatis oleh sistem dan tidak bisa diubah', 'Laporan statistik: jumlah santri yang setor per hari dan rata-rata halaman per setoran', 'Laporan Setoran menyediakan pencarian dan riwayat per santri', "Admin dapat mengatur akses Mustami'/ah di Pengguna & Akses"]],
+  new: ['Apa yang baru', ['Waktu setoran dicatat otomatis oleh sistem dan tidak bisa diubah', 'Laporan statistik: jumlah santri yang setor per hari dan rata-rata halaman per setoran', 'Laporan Setoran menyediakan pencarian dan riwayat per santri', "Admin dapat mengatur akses Ustadz/ah di Pengguna & Akses"]],
   guideU: ['Panduan aplikasi', ['Buka Input Setoran, lalu pilih santri bimbingan Anda', 'Pilih jenis setoran, juz, dan rentang halaman mulai-sampai', 'Untuk Ziyadah, aplikasi menyarankan halaman lanjutan dari setoran sebelumnya; halaman tetap bisa diubah', 'Simpan. Waktu tercatat otomatis', 'Catat tasmi\u2019 dan ujian di menu Ujian Hafalan']],
-  guideA: ['Panduan aplikasi', ["Tambah atau impor Mustami'/ah di Pengguna & Akses", "Impor santri dari template Excel di Santri & Import, lalu tinjau pratinjau sebelum menyimpan", 'Pantau laporan harian di Dashboard']],
+  guideA: ['Panduan aplikasi', ["Tambah atau impor Ustadz/ah di Pengguna & Akses", "Impor santri dari template Excel di Santri & Import, lalu tinjau pratinjau sebelum menyimpan", 'Pantau laporan harian di Dashboard']],
 };
 const groups = (role) => [
   ['Utama', [['dash', LayoutDashboard]]], ['Hafalan', [['setoran', PenLine], ['ujian', GraduationCap], ['laporan', FileText], ['laporan-ujian', GraduationCap]]],
@@ -22,7 +22,7 @@ const pageCount = (row) => Math.max(1, (row.h_akhir ?? row.h) - row.h + 1);
 const pageRange = (row) => row.h_akhir != null && row.h_akhir !== row.h ? `${row.h}-${row.h_akhir}` : String(row.h);
 const circ = 2 * Math.PI * 34;
 const localizeTeacherLabel = (info, teacherLabel) =>
-  [info[0], info[1].map((text) => text.replaceAll("Mustami'/ah", teacherLabel))];
+  [info[0], info[1].map((text) => text.replaceAll("Ustadz/ah", teacherLabel))];
 
 export default function App() {
   const institutionSlug = window.location.pathname.split('/').filter(Boolean)[0] || '';
@@ -42,7 +42,7 @@ export default function App() {
   const [institution, setInstitution] = useState(null);
   const [theme, setTheme] = useState(() => localStorage.getItem('hafalanku-theme') === 'dark' ? 'dark' : 'light');
   const role = auth?.profile?.role; const [page, setPage] = useState('dash'); const [side, setSide] = useState(false);
-  const teacherLabel = institution?.teacher_label || "Mustami'/ah";
+  const teacherLabel = institution?.teacher_label || "Ustadz/ah";
   const roleLabel = role === 'ustadz' ? teacherLabel : ROLE_LABEL[role];
   const [santri, setSantri] = useState([]); const [setoran, setSetoran] = useState([]); const [ujian, setUjian] = useState([]); const [users, setUsers] = useState([]);
   const [blocked, setBlocked] = useState(false); const [msg, setMsg] = useState(''); const [pre, setPre] = useState('');
@@ -333,9 +333,7 @@ export default function App() {
           onLogin={signIn}
           notice={loginNotice}
           institutionName={routeInstitution?.dashboard_name || routeInstitution?.name}
-          teacherLabel={routeInstitution?.teacher_label || "Mustami'/ah"}
-          theme={theme}
-          onToggleTheme={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')}
+          teacherLabel={routeInstitution?.teacher_label || "Ustadz/ah"}
           onRegister={institutionSlug ? undefined : () => setRegistrationView(true)}
         />}
     {installDialog}

@@ -125,7 +125,7 @@ create table if not exists public.institutions (
   background_color text not null default '#f8fafc',
   phone text,
   address text,
-  teacher_label text not null default 'Mustami''/ah',
+  teacher_label text not null default 'Ustadz/ah',
   status text not null default 'approved'
     check (status in ('pending', 'approved', 'rejected', 'suspended')),
   created_at timestamptz not null default now(),
@@ -158,7 +158,7 @@ set
   primary_color = coalesce(primary_color, '#0f766e'),
   secondary_color = coalesce(secondary_color, '#14b8a6'),
   background_color = coalesce(background_color, '#f8fafc'),
-  teacher_label = coalesce(teacher_label, 'Mustami''/ah')
+  teacher_label = coalesce(teacher_label, 'Ustadz/ah')
 where
   dashboard_name is null
   or primary_color is null
@@ -170,7 +170,7 @@ alter table public.institutions alter column dashboard_name set not null;
 alter table public.institutions alter column primary_color set not null;
 alter table public.institutions alter column secondary_color set not null;
 alter table public.institutions alter column background_color set not null;
-alter table public.institutions alter column teacher_label set default 'Mustami''/ah';
+alter table public.institutions alter column teacher_label set default 'Ustadz/ah';
 alter table public.institutions alter column teacher_label set not null;
 
 insert into public.institutions (name, slug, dashboard_name, status)

@@ -280,7 +280,7 @@ async function loginRoute(body, env) {
   if (!profile || !profile.aktif) return json({ error: 'Akun Anda belum diaktifkan.' }, 403);
   if (!profile.institution_id) return json({ error: 'Akun belum ditautkan ke lembaga.' }, 403);
   if (identifier.includes('@') && profile.role === 'ustadz') {
-    return json({ error: "Akun Mustami'/ah masuk menggunakan username." }, 403);
+    return json({ error: "Akun Ustadz/ah masuk menggunakan username." }, 403);
   }
   if (!identifier.includes('@') && profile.role !== 'ustadz') {
     return json({ error: 'Developer dan admin masuk menggunakan email.' }, 403);
@@ -453,7 +453,7 @@ async function patchInstitution(id, body, auth, env) {
   const dashboardName = string(body?.dashboardName, 2, 60);
   if (!name || !dashboardName) return json({ error: 'Nama lembaga atau dashboard tidak valid.' }, 400);
   const teacherLabel = string(body?.teacherLabel, 2, 30);
-  if (!['Mustami\'/ah', 'Ustadz/ah'].includes(teacherLabel)) {
+  if (teacherLabel !== 'Ustadz/ah') {
     return json({ error: 'Nama peran pembimbing tidak valid.' }, 400);
   }
   const phone = typeof body?.phone === 'string' ? body.phone.trim() : '';
@@ -664,7 +664,7 @@ async function createUser(body, auth, env) {
   const password = body?.password;
   if (!nama || !/^[a-z0-9._-]{3,40}$/.test(username)
     || typeof password !== 'string' || password.length < 8) {
-    return json({ error: 'Data akun Mustami’/ah tidak valid.' }, 400);
+    return json({ error: 'Data akun Ustadz/ah tidak valid.' }, 400);
   }
   if (await getProfileByUsername(env, username)) return json({ error: 'Username tersebut sudah digunakan.' }, 409);
   const email = `ustadz.${crypto.randomUUID()}@login.hafalanku.invalid`;
@@ -797,7 +797,7 @@ async function createSantri(body, auth, env) {
   }
   const teachers = await listUstadzProfiles(env, auth.institution_id);
   const teacher = teachers.find((item) => (item.app_user_id || item.id) === body?.u);
-  if (!teacher) return json({ error: "Pilih Mustami'/ah yang terdaftar." }, 400);
+  if (!teacher) return json({ error: "Pilih Ustadz/ah yang terdaftar." }, 400);
   const data = await rest(env, 'santri', {
     method: 'POST',
     headers: { Prefer: 'return=representation' },
@@ -851,7 +851,7 @@ async function patchSantri(id, body, auth, env) {
   if (teacherId) {
     const teachers = await listUstadzProfiles(env, auth.institution_id);
     if (!teachers.some((item) => (item.app_user_id || item.id) === teacherId)) {
-      return json({ error: "Mustami'/ah tidak terdaftar." }, 400);
+      return json({ error: "Ustadz/ah tidak terdaftar." }, 400);
     }
   }
   const params = new URLSearchParams({

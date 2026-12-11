@@ -84,7 +84,7 @@ export function handle(m, p, b = {}, c = { role: 'ustadz', uid: 'u1' }) {
     if (name.length < 2 || name.length > 80) return R({ error: 'Nama santri harus 2–80 karakter.' }, 400);
     if (b.gender !== 'Laki-laki' && b.gender !== 'Perempuan') return R({ error: 'Pilih jenis kelamin santri.' }, 400);
     const teacher = U.find((user) => user.id === b.u);
-    if (!teacher) return R({ error: "Pilih Mustami'/ah yang terdaftar." }, 400);
+    if (!teacher) return R({ error: "Pilih Ustadz/ah yang terdaftar." }, 400);
     const student = { id: b.id || Date.now(), n: name, group: String(b.group || '').trim(), gender: b.gender, u: teacher.id };
     S.push(student); log(`Santri ${student.n} ditambahkan`); return R(student, 201);
   }

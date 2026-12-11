@@ -119,7 +119,7 @@ export async function login(identifier, password) {
   if (!profile || !profile.aktif) throw new SupabaseAuthError(403, 'Akun Anda belum diaktifkan. Silakan konfirmasi kepada pihak pondok.');
   if (!profile.institution_id) throw new SupabaseAuthError(403, 'Akun belum ditautkan ke lembaga. Minta superadmin memperbaiki profil.');
   if (loginId.includes('@') && profile.role === 'ustadz') {
-    throw new SupabaseAuthError(403, "Akun Mustami'/ah masuk menggunakan nama sebagai username.");
+    throw new SupabaseAuthError(403, "Akun Ustadz/ah masuk menggunakan nama sebagai username.");
   }
   if (!loginId.includes('@') && profile.role !== 'ustadz') {
     throw new SupabaseAuthError(403, 'Developer dan admin masuk menggunakan email.');
@@ -256,7 +256,7 @@ export async function createUstadzAccount({ nama, username: inputUsername, passw
   const existing = await getProfileByUsername(username);
   if (existing) throw new SupabaseAuthError(409, 'Username tersebut sudah digunakan.');
   if (typeof password !== 'string' || password.length < 8) {
-    throw new SupabaseAuthError(400, "Password Mustami'/ah minimal 8 karakter.");
+    throw new SupabaseAuthError(400, "Password Ustadz/ah minimal 8 karakter.");
   }
 
   const email = `ustadz.${randomUUID()}@login.hafalanku.invalid`;
