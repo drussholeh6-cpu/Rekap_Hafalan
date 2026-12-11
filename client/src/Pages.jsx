@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Search, Trash2, Plus, X, Clock, LogIn, ShieldCheck, Eye, EyeOff, Download, Upload, Copy, BookOpen, BarChart3, UsersRound, CheckCircle2 } from 'lucide-react';
+import { friendlyErrorMessage } from './messages.js';
 
 const LBL = { 1: 'Perlu bimbingan', 2: 'Kurang lancar', 3: 'Cukup lancar', 4: 'Lancar', 5: 'Sangat lancar / Mutqin' };
 export const stars = (n) => '★'.repeat(n) + '☆'.repeat(5 - n);
@@ -181,7 +182,7 @@ export function SetoranPage({ santri, rows, onAdd, onUpdate, onDelete, pre }) {
       : await onAdd({ ...f, s: s.id });
     setBusy(false);
     if (!saved) return;
-    window.toast(editing ? 'Perubahan setoran tersimpan' : saved.appsScriptSynced === false ? 'Tersimpan di Supabase; Google Sheets disinkronkan otomatis' : 'Setoran tersimpan');
+    window.toast(editing ? 'Perubahan setoran telah berhasil disimpan. Terima kasih.' : 'Setoran telah berhasil disimpan. Terima kasih.');
     setEditing(null);
     setF((current) => ({ ...current, s: '', c: '' }));
   };
@@ -1039,11 +1040,11 @@ export function InstitutionRegistrationPage({ onClose }) {
         body: JSON.stringify(form),
       });
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'Pendaftaran gagal.');
+      if (!response.ok) throw new Error(friendlyErrorMessage(result.error, 'Pendaftaran belum dapat dikirim. Silakan coba lagi.'));
       setMessage(result.message);
       setForm({ institutionName: '', institutionPhone: '', institutionAddress: '', dashboardName: '', applicantName: '', applicantEmail: '', applicantPhone: '' });
     } catch (submitError) {
-      setError(submitError.message);
+      setError(friendlyErrorMessage(submitError.message, 'Pendaftaran belum dapat dikirim. Silakan coba lagi.'));
     } finally {
       setBusy(false);
     }
@@ -1122,7 +1123,7 @@ export function InstitutionsPage({ role, institutionId, call, reload, onInstitut
     setBusy(true);
     try {
       await call(`/api/institutions/registrations/${registration.id}/approve`, { method: 'PATCH' });
-      window.toast('Lembaga disetujui. Email aktivasi dikirim lewat Supabase.');
+      window.toast('Lembaga disetujui. Email aktivasi sudah dikirim.');
       const [nextRegistrations, nextInstitutions] = await Promise.all([
         call('/api/institutions/registrations'),
         call('/api/institutions'),

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, useCallback } from 'react';
 import { BookOpen, LayoutDashboard, PenLine, GraduationCap, Users, UserCheck, Layers, Database, ScrollText, FileText, LogOut, Menu, Check, Sparkles, Sun, Moon, Download, X } from 'lucide-react';
 import Chart, { Bars } from './Chart.jsx';
 import { SetoranPage, UjianPage, LaporanPage, LaporanUjianPage, DataPage, UsersPage, LogPage, LoginPage, ActivationPage, InstitutionRegistrationPage, InstitutionsPage, Table, stars } from './Pages.jsx';
+import { friendlyErrorMessage } from './messages.js';
 
 const ROLE_LABEL = { developer: 'Super Admin', admin: 'Admin', ustadz: "Ustadz/ah" };
 const TITLE = { dash: 'Dashboard', setoran: 'Input Setoran', ujian: 'Input Ujian', laporan: 'Laporan Setoran', 'laporan-ujian': 'Laporan Ujian', users: 'Pengguna & Akses', data: 'Santri & Import', institutions: 'Lembaga', log: 'Log Sistem' };
@@ -80,7 +81,7 @@ export default function App() {
     fetch(`/api/public/institutions/${encodeURIComponent(institutionSlug)}`)
       .then(async (response) => {
         const result = await response.json();
-        if (!response.ok) throw new Error(result.error || 'Link lembaga tidak dapat dibuka.');
+        if (!response.ok) throw new Error(friendlyErrorMessage(result.error, 'Link lembaga belum dapat dibuka. Silakan coba lagi.'));
         return result;
       })
       .then((result) => {
@@ -113,14 +114,14 @@ export default function App() {
           });
           result = await response.json();
           if (!response.ok) {
-            const error = new Error(result.error || 'Sesi login berakhir.');
+            const error = new Error(friendlyErrorMessage(result.error, 'Sesi login berakhir. Silakan masuk kembali.'));
             error.status = response.status;
             throw error;
           }
           sessionStorage.setItem('hafalanku-session', JSON.stringify(result));
           if (active) setAuth(result);
         } else if (!response.ok) {
-          const error = new Error(result.error || 'Sesi login berakhir.');
+          const error = new Error(friendlyErrorMessage(result.error, 'Sesi login berakhir. Silakan masuk kembali.'));
           error.status = response.status;
           throw error;
         } else if (active) {
@@ -165,7 +166,7 @@ export default function App() {
     try { result = await response.json(); } catch { result = {}; }
     if (!response.ok) {
       if (response.status === 401) window.dispatchEvent(new Event('auth-expired'));
-      const error = new Error(result.error || `Permintaan gagal (${response.status}).`);
+      const error = new Error(friendlyErrorMessage(result.error, 'Maaf, permintaan belum bisa diproses. Silakan coba lagi.'));
       error.status = response.status;
       throw error;
     }
@@ -180,7 +181,7 @@ export default function App() {
       body: JSON.stringify({ identifier, password, institutionSlug: institutionSlug || undefined }),
     });
     const result = await response.json();
-    if (!response.ok) throw new Error(result.error || 'Login gagal.');
+    if (!response.ok) throw new Error(friendlyErrorMessage(result.error, 'Login belum berhasil. Periksa data Anda lalu coba lagi.'));
     sessionStorage.setItem('hafalanku-session', JSON.stringify(result));
     setAuth(result);
   };
@@ -194,7 +195,7 @@ export default function App() {
       body: JSON.stringify({ password }),
     });
     const result = await response.json();
-    if (!response.ok) throw new Error(result.error || 'Aktivasi akun gagal.');
+    if (!response.ok) throw new Error(friendlyErrorMessage(result.error, 'Aktivasi belum berhasil. Silakan coba lagi atau minta undangan baru.'));
     sessionStorage.setItem('hafalanku-session', JSON.stringify(result));
     window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
     setActivationToken('');
@@ -252,7 +253,7 @@ export default function App() {
       setter((p) => p.map((x) => (x.id === tmp.id ? saved : x)));
       return saved;
     } catch {
-      setter(list); window.toast('Gagal menyimpan'); return null;
+      setter(list); window.toast('Maaf, data belum bisa disimpan. Silakan coba lagi.'); return null;
     }
   };
   const updateSetoran = async (id, row) => {
@@ -261,7 +262,7 @@ export default function App() {
       setSetoran((current) => current.map((item) => item.id === id ? saved : item).sort((a, b) => b.t.localeCompare(a.t)));
       return saved;
     } catch (error) {
-      window.toast(error.message || 'Gagal mengubah setoran');
+      window.toast(error.message || 'Maaf, perubahan setoran belum bisa disimpan. Silakan coba lagi.');
       return null;
     }
   };
@@ -272,7 +273,7 @@ export default function App() {
       window.toast('Setoran berhasil dihapus');
       return true;
     } catch (error) {
-      window.toast(error.message || 'Gagal menghapus setoran');
+      window.toast(error.message || 'Maaf, setoran belum bisa dihapus. Silakan coba lagi.');
       return false;
     }
   };
