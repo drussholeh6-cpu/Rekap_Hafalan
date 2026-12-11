@@ -7,7 +7,8 @@ export async function handleApi(request, env, url) {
 
   if (method !== 'GET' && method !== 'HEAD') {
     try {
-      body = await request.json();
+      const rawBody = await request.text();
+      body = rawBody.trim() ? JSON.parse(rawBody) : {};
     } catch {
       return json({ error: 'Format JSON tidak valid.' }, 400);
     }
