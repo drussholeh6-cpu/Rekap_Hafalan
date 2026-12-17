@@ -1,11 +1,11 @@
 import { Capacitor } from '@capacitor/core';
 import { App as Aplikasi } from '@capacitor/app';
 import { createPortal } from 'react-dom';
-import { BookOpen, Compass, Bell, Target, PenLine, Lock, LogIn, Home, Flame, Trash2 } from 'lucide-react';
+import { BookOpen, Compass, Bell, Target, PenLine, Lock, LogIn, Home, Flame, Trash2, RefreshCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Geolocation } from '@capacitor/geolocation';
 import { Coordinates, CalculationParameters, PrayerTimes, Qibla } from 'adhan';
-import { Halaman, Alarm } from './Mushaf.jsx';
+import { Halaman, Alarm, AWAL_JUZ, SURAH } from './Mushaf.jsx';
 import './beranda.css';
 
 const baca = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
@@ -36,9 +36,14 @@ function Sholat({ lokasi, cari, info }) {
   const resmi = api?.tgl === hariIni;
   const daftar = resmi ? [['Subuh', api.j.subuh], ['Dzuhur', api.j.dzuhur], ['Asar', api.j.ashar], ['Maghrib', api.j.maghrib], ['Isya', api.j.isya]]
     : lokasi ? jadwal(lokasi).map(([n, t]) => [n, jam(t)]) : [];
+  let tanggalHijriah = '';
+  try {
+    tanggalHijriah = new Intl.DateTimeFormat('id-ID-u-ca-islamic-umalqura', { day: 'numeric', month: 'long', year: 'numeric' })
+      .format(new Date()).replace(/\bAH\b/i, '').trim();
+  } catch {}
   return (
     <div className="langit">
-      <small>{new Date().toLocaleDateString('id-ID-u-ca-islamic-umalqura', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</small>
+      <small>{tanggalHijriah ? `${tanggalHijriah} Hijriah` : new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</small>
       <div className="waktu">{daftar.map(([n, t]) => <span key={n}>{n}<b>{t}</b></span>)}</div>
       {resmi ? <small>{api.kota}</small> : <button onClick={cari}>{info || 'Perkiraan dari GPS. Perbarui lokasi'}</button>}
     </div>
@@ -68,6 +73,16 @@ const dibaca = mundur => baca(`baca:${tgl(mundur)}`, []).length;
 const simpan = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
 function Ringkasan() {
+  const [, perbarui] = useState(0);
+  useEffect(() => {
+    const refresh = () => perbarui(n => n + 1);
+    window.addEventListener('storage', refresh);
+    window.addEventListener('hafalan-data', refresh);
+    return () => {
+      window.removeEventListener('storage', refresh);
+      window.removeEventListener('hafalan-data', refresh);
+    };
+  }, []);
   const target = baca('target', 2);
   const hariIni = dibaca(0);
   const persen = Math.min(100, Math.round(hariIni / target * 100));
@@ -89,14 +104,37 @@ function TargetPribadi({ mengaji }) {
   const [target, setTarget] = useState(() => baca('target', 2));
   const [cek, setCek] = useState(() => baca('checkpoint', []));
   const [teks, setTeks] = useState('');
+  const [mode, setMode] = useState('juz');
+  const [surah, setSurah] = useState(1);
+  const [juz, setJuz] = useState(1);
+  const [awal, setAwal] = useState(1);
+  const [akhir, setAkhir] = useState(20);
   const ubah = v => { setCek(v); simpan('checkpoint', v); };
+  const bukaRentang = () => {
+    const halaman = mode === 'surah' ? SURAH[surah - 1][1] : mode === 'juz' ? AWAL_JUZ[juz - 1] : Math.min(604, Math.max(1, awal));
+    simpan('hal-terakhir', halaman);
+    simpan('target-rentang', { mode, dari: halaman, sampai: mode === 'halaman' ? Math.min(604, Math.max(halaman, akhir)) : null });
+    mengaji();
+  };
   return (
     <>
       <div className="kaca">
         <b>Target harian: {target} halaman</b>
-        <input type="range" min="1" max="20" value={target} onChange={e => { setTarget(+e.target.value); simpan('target', +e.target.value); }} />
+        <input type="range" min="1" max="20" value={target} onChange={e => { setTarget(+e.target.value); simpan('target', +e.target.value); window.dispatchEvent(new Event('hafalan-data')); }} />
       </div>
       <Ringkasan />
+      <div className="kaca target-rentang">
+        <b>Pilih bacaan target</b>
+        <div className="target-mode">
+          <button className={mode === 'surah' ? 'aktif' : ''} onClick={() => setMode('surah')}>Surat</button>
+          <button className={mode === 'juz' ? 'aktif' : ''} onClick={() => setMode('juz')}>Juz</button>
+          <button className={mode === 'halaman' ? 'aktif' : ''} onClick={() => setMode('halaman')}>Halaman</button>
+        </div>
+        {mode === 'surah' && <label>Surat<select value={surah} onChange={e => setSurah(+e.target.value)}>{SURAH.map(([nama], i) => <option key={nama} value={i + 1}>{i + 1}. {nama}</option>)}</select></label>}
+        {mode === 'juz' && <label>Juz<select value={juz} onChange={e => setJuz(+e.target.value)}>{AWAL_JUZ.map((_, i) => <option key={i} value={i + 1}>Juz {i + 1}</option>)}</select></label>}
+        {mode === 'halaman' && <div className="target-halaman"><label>Dari<input type="number" min="1" max="604" value={awal} onChange={e => setAwal(+e.target.value)} /></label><label>Sampai<input type="number" min="1" max="604" value={akhir} onChange={e => setAkhir(+e.target.value)} /></label></div>}
+        <button className="utama" onClick={bukaRentang}>Buka mushaf</button>
+      </div>
       <button className="utama" onClick={mengaji}>Lanjutkan dari halaman {baca('hal-terakhir', 582)}</button>
       <div className="kaca">
         <b>Checkpoint hafalan</b>
@@ -118,6 +156,7 @@ export default function Ibadah({ items = [], page, go, onLogin }) {
   const [layar, setLayar] = useState(null);
   const [lokasi, setLokasi] = useState(() => baca('lokasi', null));
   const [info, setInfo] = useState('');
+  const [updateInfo, setUpdateInfo] = useState('');
   async function cari() {
     setInfo('Mencari lokasi…');
     try {
@@ -134,6 +173,27 @@ export default function Ibadah({ items = [], page, go, onLogin }) {
     return () => { h.then(x => x.remove()); };
   }, [layar]);
   const buka = k => { setLayar(k); if (k === 'kiblat' && !lokasi) cari(); };
+  const periksaPembaruan = async () => {
+    if (!Capacitor.isNativePlatform()) return;
+    setUpdateInfo('Memeriksa pembaruan…');
+    try {
+      const infoAplikasi = await Aplikasi.getInfo();
+      const manifestUrl = import.meta.env.VITE_APP_UPDATE_URL || '/app-update.json';
+      const r = await fetch(manifestUrl);
+      if (!r.ok) throw new Error('Manifest pembaruan tidak tersedia.');
+      const manifest = await r.json();
+      if (String(manifest.versionName || '') !== String(infoAplikasi.version)) {
+        setUpdateInfo(`Versi baru ${manifest.versionName} tersedia.`);
+        if (window.confirm(`Versi ${manifest.versionName} tersedia. Unduh pembaruan sekarang?`)) {
+          window.location.href = manifest.apkUrl || import.meta.env.VITE_APK_URL || '/HafalanKu.apk';
+        }
+      } else {
+        setUpdateInfo(`Aplikasi sudah versi terbaru (${infoAplikasi.version}).`);
+      }
+    } catch (error) {
+      setUpdateInfo(error.message || 'Pembaruan gagal diperiksa.');
+    }
+  };
   const pindah = k => { tutup(); go?.(k); window.scrollTo(0, 0); };
   const lain = items.filter(([k]) => k !== 'dash');
   const setoran = lain.find(([k]) => k === 'setoran');
@@ -153,7 +213,9 @@ export default function Ibadah({ items = [], page, go, onLogin }) {
           {tile('k', Compass, 'Kiblat', () => buka('kiblat'))}
           {tile('a', Bell, 'Alarm', () => buka('alarm'))}
           {tile('t', Target, 'Target', () => buka('target'))}
+          {Capacitor.isNativePlatform() && tile('u', RefreshCw, 'Perbarui', periksaPembaruan)}
         </div>
+        {updateInfo && <small className="update-status" role="status">{updateInfo}</small>}
         <hr />
         <div className="menu">
           {onLogin ? <>{tile('s', PenLine, 'Input Setoran', onLogin, true)}{tile('l', LogIn, 'Masuk', onLogin)}</>

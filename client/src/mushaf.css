@@ -2,8 +2,8 @@
 .pintas button,.layar button,.layar select,.layar input{padding:9px 12px;border:1px solid #E8E4DC;border-radius:12px;background:#fff;color:#0F5132}
 .pintas button{background:#0F5132;color:#fff;border-radius:99px}
 .layar{position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;background:#FAF8F5;color:#1b1e23}
-.layar header,.layar footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;padding:10px 12px}
-.layar header{padding-top:calc(10px + env(safe-area-inset-top))}
+.layar header,.layar footer{display:flex;flex-wrap:nowrap;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px}
+.layar header{padding-top:calc(10px + env(safe-area-inset-top));border-bottom:1px solid #ebe6dc;background:#faf8f5ee;backdrop-filter:blur(14px)}
 .layar main{flex:1;overflow:auto;padding:10px}
 .lembar{font-family:'Amiri Quran',serif;font-size:clamp(21px,6vw,30px);line-height:2.3;text-align:justify;background:#FFFDF6;border:3px double #C59B27;border-radius:8px;padding:14px}
 .lembar .samar{filter:blur(8px)}
@@ -20,3 +20,16 @@
 .kendali span{display:flex;align-items:center;gap:4px;font-variant-numeric:tabular-nums}
 .layar footer.kendali{padding-bottom:calc(10px + env(safe-area-inset-bottom))}
 .lembar{font-size:min(5vw,calc((100vh - 200px) / 32),26px);min-height:100%;display:flex;flex-direction:column;justify-content:center;box-sizing:border-box}
+
+.layar header.atas{height:58px}
+.mushaf-judul{display:grid;text-align:center;line-height:1.05}
+.mushaf-judul small{color:#79746b;font-size:11px;margin-bottom:3px}
+.mushaf-judul b{font-family:Georgia,'Times New Roman',serif;font-size:17px}
+.mushaf-pilihan{display:grid;grid-template-columns:1fr 1.7fr .8fr;gap:8px;padding:8px 12px 10px;border-bottom:1px solid #ebe6dc;background:#faf8f5}
+.mushaf-pilihan label{display:grid;gap:3px;min-width:0}
+.mushaf-pilihan label>span{font-size:10px;color:#777268;padding-left:3px}
+.mushaf-pilihan select,.mushaf-pilihan input{width:100%;height:38px;min-width:0;padding:7px 9px;border:1px solid #ded9ce;border-radius:10px;background:#fff}
+.mushaf-pilihan select{direction:rtl;text-align:right}
+.ayat-marka{display:inline-grid;place-items:center;width:1.15em;height:1.15em;margin:0 .12em;border:1.5px solid #b58a22;border-radius:50%;font-family:serif;font-size:.58em;line-height:1;vertical-align:.12em;color:#8a6613}
+.baris>span{cursor:pointer}
+@media(max-width:380px){.mushaf-pilihan{grid-template-columns:.9fr 1.45fr .7fr;padding-inline:8px}.mushaf-pilihan select,.mushaf-pilihan input{padding-inline:5px;font-size:12px}}

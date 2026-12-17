@@ -51,3 +51,12 @@ body{padding-bottom:88px}
 
 .ibadah hr{border:0;border-top:1px solid var(--line);margin:16px 24px}
 .bawah button{padding:11px}
+
+.target-rentang{display:grid;gap:10px}
+.target-mode{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.target-mode button{border:1px solid var(--gbd);border-radius:10px;background:var(--gl);color:var(--tx);padding:8px}
+.target-mode button.aktif{background:var(--g);color:#fff;border-color:var(--g)}
+.target-rentang label{display:grid;gap:5px;font-size:12px}
+.target-rentang select,.target-rentang input{width:100%;box-sizing:border-box;border:1px solid var(--gbd);border-radius:10px;background:var(--gl);color:var(--tx);padding:9px}
+.target-halaman{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.update-status{display:block;text-align:center;margin:-4px 0 12px;color:var(--mu)}

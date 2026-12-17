@@ -209,13 +209,15 @@ export default function App() {
     setAuth(null); setSantri([]); setSetoran([]); setUjian([]); setUsers([]);
   };
   const installApp = async () => {
+    const apkUrl = import.meta.env.VITE_APK_URL || '/HafalanKu.apk';
+    const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    if (!isIos) { window.location.assign(apkUrl); return; }
     if (isInstalled) {
       setInstallHelp('installed');
       return;
     }
     if (!installPrompt) {
-      const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
-      setInstallHelp(isIos ? 'ios' : 'browser');
+      setInstallHelp('ios');
       return;
     }
     try {
@@ -315,7 +317,9 @@ export default function App() {
         ? <p className="mu">Di iPhone/iPad, buka menu Bagikan di Safari, pilih <b>Tambahkan ke Layar Utama</b>, lalu tekan <b>Tambah</b>.</p>
         : installHelp === 'installed'
           ? <p className="mu">Rekap Hafalan sudah terpasang di perangkat ini. Buka aplikasi dari layar utama atau daftar aplikasi.</p>
-          : <p className="mu">Buka menu browser lalu pilih <b>Install aplikasi</b> atau <b>Tambahkan ke layar utama</b>. Instalasi memerlukan koneksi HTTPS.</p>}
+          : installHelp === 'apk'
+            ? <><p className="mu">Android dapat mengunduh APK langsung. Tempatkan file APK rilis sebagai <b>/HafalanKu.apk</b> atau atur <b>VITE_APK_URL</b>.</p><a className="gb pri install-help-close" href={import.meta.env.VITE_APK_URL || '/HafalanKu.apk'}>Unduh APK Android</a></>
+            : <p className="mu">Buka menu browser lalu pilih <b>Install aplikasi</b> atau <b>Tambahkan ke layar utama</b>. Instalasi memerlukan koneksi HTTPS.</p>}
       <button type="button" className="gb pri install-help-close" onClick={() => setInstallHelp('')}>Mengerti</button>
     </section>
   </div>;
