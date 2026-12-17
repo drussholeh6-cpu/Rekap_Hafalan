@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@capacitor/android": "^6.2.4",
-    "@capacitor/core": "^6.2.4"
+    "@capacitor/core": "^6.2.4",
+    "@capacitor/local-notifications": "^6.1.3"
   }
 }

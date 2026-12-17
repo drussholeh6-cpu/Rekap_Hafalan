@@ -1,107 +1,146 @@
 import { useEffect, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { LocalNotifications } from '@capacitor/local-notifications';
+import '@fontsource/amiri-quran';
 import './mushaf.css';
 
-// Halaman awal tiap juz pada mushaf Madinah (604 halaman)
-const AWAL = [1,22,42,62,82,102,121,142,162,182,201,222,242,262,282,302,322,342,362,382,402,422,442,462,482,502,522,542,562,582,605];
+const API = 'https://api.alquran.cloud/v1';
+const baca = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+const tulis = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
+const ringkas = (a, surah) => ({ id: a.number, surah, no: a.numberInSurah, teks: a.text });
+const AWAL_JUZ = [1,22,42,62,82,102,121,142,162,182,201,222,242,262,282,302,322,342,362,382,402,422,442,462,482,502,522,542,562,582];
 
-// Halaman 20 memuat sisa halaman juz, supaya tidak ada ayat terlewat
-function halamanMushaf(juz, hal) {
-  const semua = [];
-  for (let p = AWAL[juz - 1]; p < AWAL[juz]; p++) semua.push(p);
-  return hal < 20 ? semua.slice(hal - 1, hal) : semua.slice(19);
-}
-
-async function ambil(p) {
-  const kunci = `mushaf:${p}`;
-  try { const c = localStorage.getItem(kunci); if (c) return JSON.parse(c); } catch {}
-  const r = await fetch(`https://api.alquran.cloud/v1/page/${p}/ar.alafasy`);
+async function json(url) {
+  const r = await fetch(url);
   if (!r.ok) throw new Error('gagal');
-  const ayat = (await r.json()).data.ayahs.map(a => ({
-    id: a.number, surah: a.surah.englishName, no: a.numberInSurah, teks: a.text, audio: a.audio
-  }));
-  try { localStorage.setItem(kunci, JSON.stringify(ayat)); } catch {}
+  return (await r.json()).data;
+}
+async function ambil(p) {
+  const simpan = baca(`hal:${p}`);
+  if (simpan) return simpan;
+  const ayat = (await json(`${API}/page/${p}/quran-uthmani`)).ayahs.map(a => ringkas(a, a.surah.englishName));
+  tulis(`hal:${p}`, ayat);
   return ayat;
 }
+async function unduhSemua() {
+  const hal = {};
+  for (const s of (await json(`${API}/quran/quran-uthmani`)).surahs)
+    for (const a of s.ayahs) (hal[a.page] ||= []).push(ringkas(a, s.englishName));
+  // Hapus cache versi lama agar ruang cukup
+  Object.keys(localStorage).filter(k => k.startsWith('mushaf:')).forEach(k => localStorage.removeItem(k));
+  return Object.entries(hal).every(([p, v]) => tulis(`hal:${p}`, v));
+}
 
-function Isi({ tutup }) {
-  const [pos, setPos] = useState({ juz: 30, hal: 1 });
+function Halaman({ tutup }) {
+  const [p, setP] = useState(() => baca('hal-terakhir', 582));
   const [ayat, setAyat] = useState([]);
-  const [status, setStatus] = useState('');
-  const [sembunyi, setSembunyi] = useState(false);
-  const [terbuka, setTerbuka] = useState({});
-  const [ulang, setUlang] = useState(3);
-  const [main, setMain] = useState(null);
+  const [info, setInfo] = useState('');
+  const [uji, setUji] = useState(false);
+  const [buka, setBuka] = useState({});
+  const [pilih, setPilih] = useState(null);
   const [detik, setDetik] = useState(0);
-  const [selesai, setSelesai] = useState(false);
+  const [unduh, setUnduh] = useState('');
+  const sentuh = useRef(null);
   const audio = useRef(null);
-  const daftar = halamanMushaf(pos.juz, pos.hal);
-  const jumlahHal = Math.min(20, AWAL[pos.juz] - AWAL[pos.juz - 1]);
-  const target = 120 * daftar.length;
-
-  function stop() { audio.current?.pause(); setMain(null); }
+  const ke = n => setP(Math.min(604, Math.max(1, n)));
 
   useEffect(() => {
     let batal = false;
-    stop(); setAyat([]); setTerbuka({}); setDetik(0); setSelesai(false); setStatus('Memuat…');
-    Promise.all(daftar.map(ambil))
-      .then(h => { if (!batal) { setAyat(h.flat()); setStatus(''); } })
-      .catch(() => { if (!batal) setStatus('Gagal memuat. Sambungkan internet, lalu buka lagi.'); });
+    setAyat([]); setBuka({}); setPilih(null); setDetik(0); setInfo('Memuat…');
+    tulis('hal-terakhir', p);
+    ambil(p).then(a => { if (!batal) { setAyat(a); setInfo(''); } })
+      .catch(() => { if (!batal) setInfo('Halaman ini belum tersimpan. Sambungkan internet.'); });
     return () => { batal = true; audio.current?.pause(); };
-  }, [pos.juz, pos.hal]);
+  }, [p]);
 
-  // Timer hanya berjalan saat teks sudah tampil dan layar aktif
   useEffect(() => {
     if (!ayat.length) return;
     const t = setInterval(() => { if (!document.hidden) setDetik(d => d + 1); }, 1000);
     return () => clearInterval(t);
   }, [ayat]);
 
-  function putar(a) {
-    if (main === a.id) return stop();
+  function putar(id) {
     audio.current?.pause();
-    let sisa = ulang;
-    const s = new Audio(a.audio);
-    s.onended = () => { if (--sisa > 0) s.play(); else setMain(null); };
-    s.play().catch(() => setMain(null));
-    audio.current = s; setMain(a.id);
+    let sisa = 3;
+    const s = new Audio(`https://cdn.islamic.network/quran/audio/128/ar.alafasy/${id}.mp3`);
+    s.onended = () => { if (--sisa > 0) s.play(); };
+    s.play().catch(() => setInfo('Audio butuh internet.'));
+    audio.current = s;
   }
+  // Seperti buku Arab: geser ke kanan = halaman berikutnya
+  function lepas(e) {
+    const dx = e.changedTouches[0].clientX - sentuh.current;
+    if (Math.abs(dx) > 60) ke(p + (dx > 0 ? 1 : -1));
+  }
+  const kurang = Math.max(0, 120 - detik);
 
-  const kurang = Math.max(0, target - detik);
   return (
-    <div className="mushaf">
+    <div className="layar">
       <header>
         <button onClick={tutup}>Tutup</button>
-        <select value={pos.juz} onChange={e => setPos({ juz: +e.target.value, hal: 1 })}>
-          {Array.from({ length: 30 }, (_, i) => <option key={i} value={i + 1}>Juz {i + 1}</option>)}
+        <select value={AWAL_JUZ.filter(a => a <= p).length} onChange={e => ke(AWAL_JUZ[e.target.value - 1])}>
+          {AWAL_JUZ.map((_, i) => <option key={i} value={i + 1}>Juz {i + 1}</option>)}
         </select>
-        <select value={pos.hal} onChange={e => setPos({ ...pos, hal: +e.target.value })}>
-          {Array.from({ length: jumlahHal }, (_, i) => <option key={i} value={i + 1}>Hal {i + 1}</option>)}
-        </select>
-        <select value={ulang} onChange={e => setUlang(+e.target.value)}>
-          {[1, 3, 5, 10].map(n => <option key={n} value={n}>Ulang {n}x</option>)}
-        </select>
-        <label><input type="checkbox" checked={sembunyi} onChange={e => { setSembunyi(e.target.checked); setTerbuka({}); }} /> Uji hafalan</label>
+        <button onClick={() => { setUji(!uji); setBuka({}); }}>{uji ? 'Tampilkan' : 'Uji hafalan'}</button>
+        <button disabled={unduh === 'Mengunduh…'} onClick={() => {
+          setUnduh('Mengunduh…');
+          unduhSemua().then(ok => setUnduh(ok ? 'Tersimpan offline' : 'Memori penuh')).catch(() => setUnduh('Gagal, coba lagi'));
+        }}>{unduh || 'Unduh offline'}</button>
       </header>
-      <main>
-        {status && <p>{status}</p>}
-        {ayat.map(a => (
-          <section key={a.id}>
-            <small>{a.surah} : {a.no} <button onClick={() => putar(a)}>{main === a.id ? 'Berhenti' : 'Putar'}</button></small>
-            <p dir="rtl" lang="ar" className={sembunyi && !terbuka[a.id] ? 'samar' : ''}
-              onClick={() => setTerbuka({ ...terbuka, [a.id]: !terbuka[a.id] })}>{a.teks}</p>
-          </section>
-        ))}
+      <main onTouchStart={e => { sentuh.current = e.touches[0].clientX; }} onTouchEnd={lepas}>
+        {info && <p>{info}</p>}
+        <div className="lembar" dir="rtl" lang="ar">
+          {ayat.map(a => (
+            <span key={a.id} className={`${uji && !buka[a.id] ? 'samar' : ''} ${pilih === a.id ? 'aktif' : ''}`}
+              onClick={() => { setPilih(a.id); setBuka({ ...buka, [a.id]: true }); }}>
+              {a.teks} ﴿{a.no.toLocaleString('ar-EG')}﴾{' '}
+            </span>
+          ))}
+        </div>
       </main>
       <footer>
-        <button disabled={!ayat.length || kurang > 0 || selesai} onClick={() => setSelesai(true)}>
-          {selesai ? 'Alhamdulillah, selesai' : kurang ? `Tunggu ${Math.floor(kurang / 60)}:${String(kurang % 60).padStart(2, '0')}` : 'Selesai Mengaji 1 Halaman'}
-        </button>
+        <button onClick={() => ke(p + 1)}>‹ Lanjut</button>
+        {pilih && <button onClick={() => putar(pilih)}>Putar 3x</button>}
+        <b>Hal {p}</b>
+        <span>{kurang ? `${Math.floor(kurang / 60)}:${String(kurang % 60).padStart(2, '0')}` : '✓ 2 menit'}</span>
+        <button onClick={() => ke(p - 1)}>Balik ›</button>
       </footer>
     </div>
   );
 }
 
+function Alarm({ tutup }) {
+  const [jam, setJam] = useState(() => baca('alarm-jam', '05:00'));
+  const [info, setInfo] = useState('');
+  async function pasang(aktif) {
+    if (!Capacitor.isNativePlatform()) return setInfo('Alarm hanya berjalan di aplikasi Android.');
+    try {
+      await LocalNotifications.cancel({ notifications: [{ id: 1 }] });
+      if (!aktif) return setInfo('Alarm dimatikan.');
+      if ((await LocalNotifications.requestPermissions()).display !== 'granted') return setInfo('Izin notifikasi ditolak.');
+      const [hour, minute] = jam.split(':').map(Number);
+      await LocalNotifications.schedule({ notifications: [{ id: 1, title: 'Waktunya mengaji', body: 'Buka HafalanKu dan lanjutkan hafalanmu.', schedule: { on: { hour, minute }, allowWhileIdle: true } }] });
+      tulis('alarm-jam', jam);
+      setInfo(`Pengingat harian pukul ${jam} aktif.`);
+    } catch { setInfo('Alarm gagal dipasang.'); }
+  }
+  return (
+    <div className="layar">
+      <header><button onClick={tutup}>Tutup</button><b>Pengingat mengaji</b></header>
+      <main>
+        <input type="time" value={jam} onChange={e => setJam(e.target.value)} />
+        <button onClick={() => pasang(true)} disabled={!jam}>Aktifkan</button>
+        <button onClick={() => pasang(false)}>Matikan</button>
+        <p>{info}</p>
+      </main>
+    </div>
+  );
+}
+
 export default function Mushaf() {
-  const [buka, setBuka] = useState(false);
-  return buka ? <Isi tutup={() => setBuka(false)} /> : <button className="mushaf-fab" onClick={() => setBuka(true)}>Mushaf</button>;
+  const [layar, setLayar] = useState(null);
+  const tutup = () => setLayar(null);
+  if (layar === 'mushaf') return <Halaman tutup={tutup} />;
+  if (layar === 'alarm') return <Alarm tutup={tutup} />;
+  return <nav className="pintas"><button onClick={() => setLayar('mushaf')}>Mushaf</button><button onClick={() => setLayar('alarm')}>Alarm</button></nav>;
 }
