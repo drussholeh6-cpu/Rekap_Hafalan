@@ -1,0 +1,19 @@
+.beranda{position:fixed;inset:0;z-index:800;overflow:auto;background:#1a1a25;color:#eee;padding:0 16px 90px}
+.langit{margin:0 -16px;padding:calc(24px + env(safe-area-inset-top)) 16px 20px;background:linear-gradient(#08233a,#14495a)}
+.waktu{display:flex;justify-content:space-between;margin:16px 0;font-size:12px}
+.waktu b{display:block;font-size:18px;font-variant-numeric:tabular-nums}
+.langit button{background:none;border:0;color:#cde;padding:0}
+.kartu{margin:16px 0}
+.pekan{display:flex;justify-content:space-between;align-items:flex-end;font-size:12px;text-align:center}
+.pekan i{display:block;width:24px;height:20px;margin:4px 0;border-radius:4px;background:#333545}
+.pekan i.isi{background:#2e9e5b}
+.menu{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.menu button{background:none;border:0;color:#ddd;font-size:12px}
+.menu i{display:block;font-style:normal;font-size:30px;padding:14px 0;margin-bottom:6px;border-radius:18px;background:#2b2d3d}
+.bawah{position:fixed;left:0;right:0;bottom:0;z-index:900;display:flex;background:#14141d;padding:8px 8px calc(8px + env(safe-area-inset-bottom))}
+.bawah button{flex:1;padding:10px;border:0;background:none;color:#888}
+.bawah button.aktif{color:#fff;font-weight:700}
+.kiblat{text-align:center;padding-top:60px}
+.piring{width:220px;height:220px;margin:auto;border:3px solid #C59B27;border-radius:50%}
+.jarum{height:100%;padding-top:14px;font-size:30px}
+.gambar{display:block;width:100%}

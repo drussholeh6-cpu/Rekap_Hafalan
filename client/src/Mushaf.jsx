@@ -31,7 +31,7 @@ async function unduhSemua() {
   return Object.entries(hal).every(([p, v]) => tulis(`hal:${p}`, v));
 }
 
-function Halaman({ tutup }) {
+export function Halaman({ tutup }) {
   const [p, setP] = useState(() => baca('hal-terakhir', 582));
   const [ayat, setAyat] = useState([]);
   const [info, setInfo] = useState('');
@@ -42,6 +42,8 @@ function Halaman({ tutup }) {
   const [unduh, setUnduh] = useState('');
   const sentuh = useRef(null);
   const audio = useRef(null);
+  const [jenis, setJenis] = useState(() => baca('mushaf-jenis', 'utsmani'));
+  const [gagal, setGagal] = useState(false);
   const ke = n => setP(Math.min(604, Math.max(1, n)));
 
   useEffect(() => {
@@ -58,6 +60,14 @@ function Halaman({ tutup }) {
     const t = setInterval(() => { if (!document.hidden) setDetik(d => d + 1); }, 1000);
     return () => clearInterval(t);
   }, [ayat]);
+
+  useEffect(() => { setGagal(false); }, [p, jenis]);
+  // Catat halaman yang sudah dibaca 2 menit untuk rekap pekanan
+  useEffect(() => {
+    if (detik < 120) return;
+    const k = `baca:${new Date().toLocaleDateString('sv')}`;
+    tulis(k, [...new Set([...baca(k, []), p])]);
+  }, [detik >= 120]);
 
   function putar(id) {
     audio.current?.pause();
@@ -81,6 +91,9 @@ function Halaman({ tutup }) {
         <select value={AWAL_JUZ.filter(a => a <= p).length} onChange={e => ke(AWAL_JUZ[e.target.value - 1])}>
           {AWAL_JUZ.map((_, i) => <option key={i} value={i + 1}>Juz {i + 1}</option>)}
         </select>
+        <select value={jenis} onChange={e => { setJenis(e.target.value); tulis('mushaf-jenis', e.target.value); }}>
+          <option value="utsmani">Utsmani</option><option value="kudus">Kudus</option>
+        </select>
         <button onClick={() => { setUji(!uji); setBuka({}); }}>{uji ? 'Tampilkan' : 'Uji hafalan'}</button>
         <button disabled={unduh === 'Mengunduh…'} onClick={() => {
           setUnduh('Mengunduh…');
@@ -89,6 +102,8 @@ function Halaman({ tutup }) {
       </header>
       <main onTouchStart={e => { sentuh.current = e.touches[0].clientX; }} onTouchEnd={lepas}>
         {info && <p>{info}</p>}
+        {jenis === 'kudus' ? (gagal ? <p>Gambar halaman {p} belum tersedia.</p> :
+          <img className="gambar" alt={`Mushaf Kudus halaman ${p}`} src={`/mushaf/kudus/${String(p).padStart(3, '0')}.jpg`} onError={() => setGagal(true)} />) :
         <div className="lembar" dir="rtl" lang="ar">
           {ayat.map(a => (
             <span key={a.id} className={`${uji && !buka[a.id] ? 'samar' : ''} ${pilih === a.id ? 'aktif' : ''}`}
@@ -96,7 +111,7 @@ function Halaman({ tutup }) {
               {a.teks} ﴿{a.no.toLocaleString('ar-EG')}﴾{' '}
             </span>
           ))}
-        </div>
+        </div>}
       </main>
       <footer>
         <button onClick={() => ke(p + 1)}>‹ Lanjut</button>
@@ -109,7 +124,7 @@ function Halaman({ tutup }) {
   );
 }
 
-function Alarm({ tutup }) {
+export function Alarm({ tutup }) {
   const [jam, setJam] = useState(() => baca('alarm-jam', '05:00'));
   const [info, setInfo] = useState('');
   async function pasang(aktif) {
@@ -137,10 +152,3 @@ function Alarm({ tutup }) {
   );
 }
 
-export default function Mushaf() {
-  const [layar, setLayar] = useState(null);
-  const tutup = () => setLayar(null);
-  if (layar === 'mushaf') return <Halaman tutup={tutup} />;
-  if (layar === 'alarm') return <Alarm tutup={tutup} />;
-  return <nav className="pintas"><button onClick={() => setLayar('mushaf')}>Mushaf</button><button onClick={() => setLayar('alarm')}>Alarm</button></nav>;
-}

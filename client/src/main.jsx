@@ -1,4 +1,4 @@
-import Mushaf from './Mushaf.jsx';
+import Beranda from './Beranda.jsx';
 import './apiBase.js';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
@@ -13,7 +13,7 @@ if (institutionSlug) {
   }
 }
 
-createRoot(document.getElementById('root')).render(<><App /><Mushaf /></>);
+createRoot(document.getElementById('root')).render(<><App /><Beranda /></>);
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
