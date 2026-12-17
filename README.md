@@ -70,3 +70,9 @@ File `.env` diabaikan Git.
 - Pasang secret Supabase pada Worker dengan `wrangler secret put SUPABASE_URL`, `wrangler secret put SUPABASE_ANON_KEY`, dan `wrangler secret put SUPABASE_SERVICE_ROLE_KEY`.
 - `PUBLIC_APP_URL` pada `wrangler.toml` harus memakai domain Cloudflare yang benar untuk tautan aktivasi lembaga.
 - Jalankan `npm run deploy:cloudflare` untuk build frontend dan deploy Worker. Script tersebut menggunakan Wrangler yang telah ditambahkan sebagai dev dependency.
+
+## Unduh APK Android
+1. Unggah seluruh isi proyek (termasuk `.github` dan `android`) ke branch `main` di GitHub.
+2. Settings > Secrets and variables > Actions > New repository secret: `VITE_API_BASE_URL` = alamat web produksi, mis. `https://domain-anda.vercel.app` (tanpa `/api`).
+3. Tab Actions > Build APK > Run workflow.
+4. Setelah centang hijau, unduh artifact `HafalanKu-apk`, ekstrak, lalu pasang `app-debug.apk` di HP.

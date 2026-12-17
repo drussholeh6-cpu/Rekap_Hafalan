@@ -1,0 +1,6 @@
+{
+  "appId": "com.hafalanku.app",
+  "appName": "HafalanKu",
+  "webDir": "client/dist",
+  "plugins": { "CapacitorHttp": { "enabled": true } }
+}
