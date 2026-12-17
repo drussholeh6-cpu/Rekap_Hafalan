@@ -10,6 +10,40 @@ const tulis = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); retu
 const ringkas = (a, surah) => ({ id: a.number, surah, no: a.numberInSurah, teks: a.text });
 const AWAL_JUZ = [1,22,42,62,82,102,121,142,162,182,201,222,242,262,282,302,322,342,362,382,402,422,442,462,482,502,522,542,562,582];
 
+function susun15Baris(ayat) {
+  const tokens = ayat.flatMap((a) => {
+    const teks = `${a.teks} ﴿${a.no.toLocaleString('ar-EG')}﴾`;
+    return teks.trim().split(/\s+/).map((token, index, all) => ({
+      token,
+      id: a.id,
+      akhirAyat: index === all.length - 1,
+    }));
+  });
+  if (!tokens.length) return [];
+  const total = tokens.reduce((n, item) => n + item.token.length + 1, 0);
+  const target = total / 15;
+  const baris = [];
+  let cur = [];
+  let ids = [];
+  let panjang = 0;
+  tokens.forEach((item, i) => {
+    cur.push(item.token);
+    if (!ids.includes(item.id)) ids.push(item.id);
+    panjang += item.token.length + 1;
+    const tersisa = tokens.length - i - 1;
+    const barisSisa = 15 - baris.length - 1;
+    if (baris.length < 14 && (panjang >= target || (barisSisa > tersisa))) {
+      baris.push({ teks: cur.join(' '), ids });
+      cur = [];
+      ids = [];
+      panjang = 0;
+    }
+  });
+  if (cur.length) baris.push({ teks: cur.join(' '), ids });
+  while (baris.length < 15) baris.push({ teks: '', ids: [] });
+  return baris.slice(0, 15);
+}
+
 async function json(url) {
   const r = await fetch(url);
   if (!r.ok) throw new Error('gagal');
@@ -104,12 +138,15 @@ export function Halaman({ tutup }) {
         {info && <p>{info}</p>}
         {jenis === 'kudus' ? (gagal ? <p>Gambar halaman {p} belum tersedia.</p> :
           <img className="gambar" alt={`Mushaf Kudus halaman ${p}`} src={`/mushaf/kudus/${String(p).padStart(3, '0')}.jpg`} onError={() => setGagal(true)} />) :
-        <div className="lembar" dir="rtl" lang="ar">
-          {ayat.map(a => (
-            <span key={a.id} className={`${uji && !buka[a.id] ? 'samar' : ''} ${pilih === a.id ? 'aktif' : ''}`}
-              onClick={() => { setPilih(a.id); setBuka({ ...buka, [a.id]: true }); }}>
-              {a.teks} ﴿{a.no.toLocaleString('ar-EG')}﴾{' '}
-            </span>
+        <div className="lembar lembar-15" dir="rtl" lang="ar">
+          {susun15Baris(ayat).map((baris, i) => (
+            <div key={i}
+              className={`baris-quran ${uji && baris.ids.some(id => !buka[id]) ? 'samar' : ''} ${baris.ids.includes(pilih) ? 'aktif' : ''}`}
+              onClick={() => {
+                if (!baris.ids.length) return;
+                setPilih(baris.ids[0]);
+                setBuka(current => ({ ...current, ...Object.fromEntries(baris.ids.map(id => [id, true])) }));
+              }}>{baris.teks}</div>
           ))}
         </div>}
       </main>

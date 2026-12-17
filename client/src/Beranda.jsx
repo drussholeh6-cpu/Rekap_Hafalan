@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Geolocation } from '@capacitor/geolocation';
 import { Coordinates, CalculationParameters, PrayerTimes, Qibla } from 'adhan';
 import { Halaman, Alarm } from './Mushaf.jsx';
+import { BookOpen, Compass, BellRing, NotebookPen, Home, UserRound } from 'lucide-react';
 import './beranda.css';
 
 const baca = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
@@ -48,6 +49,7 @@ function Rekap() {
 }
 
 export default function Beranda() {
+  const [aktif, setAktif] = useState(true);
   const [layar, setLayar] = useState('beranda');
   const [lokasi, setLokasi] = useState(() => baca('lokasi', null));
   const [info, setInfo] = useState('');
@@ -62,8 +64,23 @@ export default function Beranda() {
   }
   useEffect(() => { if (!lokasi) cari(); }, []);
   useEffect(() => { document.body.style.paddingBottom = '72px'; }, []);
+  useEffect(() => {
+    const bukaBeranda = () => { setAktif(true); setLayar('beranda'); };
+    window.addEventListener('hafalan-open-beranda', bukaBeranda);
+    return () => window.removeEventListener('hafalan-open-beranda', bukaBeranda);
+  }, []);
   const kembali = () => setLayar('beranda');
-  const menu = [['📖', 'Al-Qur’an', 'mushaf'], ['🕋', 'Kiblat', 'kiblat'], ['⏰', 'Pengingat', 'alarm'], ['📝', 'Setoran', 'app']];
+  const menu = [['mushaf', 'Al-Qur’an', 'mushaf', BookOpen], ['kiblat', 'Kiblat', 'kiblat', Compass], ['alarm', 'Pengingat', 'alarm', BellRing], ['app', 'Akun & Setoran', 'app', NotebookPen]];
+  const buka = (tujuan) => {
+    if (tujuan === 'app') {
+      setAktif(false);
+      window.dispatchEvent(new CustomEvent('hafalan-open-account'));
+      return;
+    }
+    setLayar(tujuan);
+  };
+
+  if (!aktif) return null;
 
   return (
     <>
@@ -73,19 +90,22 @@ export default function Beranda() {
         <div className="beranda">
           {layar === 'kiblat' ? <Kiblat lokasi={lokasi} /> : <>
             <div className="langit">
-              <small>{new Date().toLocaleDateString('id-ID-u-ca-islamic-umalqura', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</small>
+              <div className="tanggal">
+                <small>{new Date().toLocaleDateString('id-ID-u-ca-islamic-umalqura', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} H</small>
+                <b>{new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</b>
+              </div>
               <div className="waktu">{lokasi && jadwal(lokasi).map(([n, t]) => <span key={n}>{n}<b>{jam(t)}</b></span>)}</div>
               <button onClick={cari}>{info || '📍 Perbarui lokasi'}</button>
             </div>
             <Rekap />
-            <div className="menu">{menu.map(([ikon, nama, ke]) => <button key={ke} onClick={() => setLayar(ke)}><i>{ikon}</i>{nama}</button>)}</div>
+            <div className="menu">{menu.map(([k, nama, ke, I]) => <button key={k} onClick={() => buka(ke)}><i><I size={24} /></i>{nama}</button>)}</div>
           </>}
         </div>
       )}
       {layar !== 'mushaf' && (
         <nav className="bawah">
-          {[['beranda', 'Beranda'], ['mushaf', 'Mushaf'], ['app', 'Akun & Setoran']].map(([k, n]) =>
-            <button key={k} className={layar === k ? 'aktif' : ''} onClick={() => setLayar(k)}>{n}</button>)}
+          {[['beranda', 'Beranda', Home], ['mushaf', 'Mushaf', BookOpen], ['app', 'Akun & Setoran', UserRound]].map(([k, n, I]) =>
+            <button key={k} className={layar === k ? 'aktif' : ''} onClick={() => k === 'app' ? buka('app') : setLayar(k)}><I size={20} /><span>{n}</span></button>)}
         </nav>
       )}
     </>
