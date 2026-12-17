@@ -1,5 +1,6 @@
+import Ibadah from './Beranda.jsx';
 import { useEffect, useMemo, useState, useCallback } from 'react';
-import { BookOpen, LayoutDashboard, PenLine, GraduationCap, Users, UserCheck, Layers, Database, ScrollText, FileText, LogOut, Menu, Check, Sparkles, Sun, Moon, Download, X, Home } from 'lucide-react';
+import { BookOpen, LayoutDashboard, PenLine, GraduationCap, Users, UserCheck, Layers, Database, ScrollText, FileText, LogOut, Menu, Check, Sparkles, Sun, Moon, Download, X } from 'lucide-react';
 import Chart, { Bars } from './Chart.jsx';
 import { SetoranPage, UjianPage, LaporanPage, LaporanUjianPage, DataPage, UsersPage, LogPage, LoginPage, ActivationPage, InstitutionRegistrationPage, InstitutionsPage, Table, stars } from './Pages.jsx';
 import { friendlyErrorMessage } from './messages.js';
@@ -43,6 +44,8 @@ export default function App() {
   const [institution, setInstitution] = useState(null);
   const [theme, setTheme] = useState(() => localStorage.getItem('hafalanku-theme') === 'dark' ? 'dark' : 'light');
   const role = auth?.profile?.role; const [page, setPage] = useState('dash'); const [side, setSide] = useState(false);
+  const [perluLogin, setPerluLogin] = useState(false);
+  useEffect(() => { if (auth) setPerluLogin(false); }, [auth]);
   const teacherLabel = institution?.teacher_label || "Ustadz/ah";
   const roleLabel = role === 'ustadz' ? teacherLabel : ROLE_LABEL[role];
   const [santri, setSantri] = useState([]); const [setoran, setSetoran] = useState([]); const [ujian, setUjian] = useState([]); const [users, setUsers] = useState([]);
@@ -325,7 +328,10 @@ export default function App() {
     return <div className="login-shell"><p className="mu">Memeriksa akses untuk lembaga ini…</p></div>;
   }
   if (authLoading) return <div className="login-shell"><p className="mu">Memeriksa sesi…</p></div>;
+  if (!auth && !perluLogin && !activationToken && !registrationView && !institutionSlug)
+    return <main className="page"><Ibadah onLogin={() => setPerluLogin(true)} /></main>;
   if (!auth) return <>
+    {perluLogin && <button type="button" className="gb sm" onClick={() => setPerluLogin(false)}>‹ Beranda</button>}
     {activationToken
       ? <ActivationPage onActivate={activate} />
       : registrationView
@@ -359,12 +365,11 @@ export default function App() {
         <div className="mtop"><button className="gb ic" aria-label="Buka menu" onClick={() => setSide(true)}><Menu size={18} /></button><b>{institution?.dashboard_name || 'HafalanKu'}</b></div>
         <main className="page">
           <div className="ph"><div><h1>{page === 'dash' ? `Selamat datang, ${auth.profile.nama}` : TITLE[page]}</h1>{page === 'dash' && <small>{roleLabel} · {role === 'ustadz' ? `${santri.length} santri bimbingan` : 'Semua kelompok'}</small>}</div>
-            <div className="acts header-actions">
-              <button type="button" className="gb sm" onClick={() => window.dispatchEvent(new CustomEvent('hafalan-open-beranda'))}><Home size={15} /> Beranda</button>
-              {page === 'dash' && !blocked && <><button className="gb sm" onClick={() => setInfo(localizeTeacherLabel(INFO.new, teacherLabel))}><Sparkles size={15} /> Apa yang baru</button><button className="gb sm" onClick={() => setInfo(guide)}><BookOpen size={15} /> Panduan aplikasi</button></>}
+            <div className="acts header-actions">            {page === 'dash' && !blocked && <><button className="gb sm" onClick={() => setInfo(localizeTeacherLabel(INFO.new, teacherLabel))}><Sparkles size={15} /> Apa yang baru</button><button className="gb sm" onClick={() => setInfo(guide)}><BookOpen size={15} /> Panduan aplikasi</button></>}
               <button type="button" className="gb sm theme-toggle" aria-label={`Aktifkan mode ${theme === 'dark' ? 'terang' : 'gelap'}`} title={`Mode ${theme === 'dark' ? 'terang' : 'gelap'}`}
                 onClick={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}<span>{theme === 'dark' ? 'Terang' : 'Gelap'}</span></button></div></div>
           {blocked ? <section className="card pad"><h2>Akses menunggu persetujuan</h2><p className="mu">Akun {teacherLabel} Anda belum diaktifkan. Silakan konfirmasi kepada pihak pondok agar akses dapat dibuka.</p></section> : <>
+            <Ibadah page={page} go={go} items={blocked ? [] : groups(role).flatMap(([, i]) => i).map(([k, I]) => [k, I, TITLE[k]])} />
             {page === 'dash' && <>
             {role !== 'ustadz' && <div className="card pad bar dash-filters"><label><span>Kelompok</span><select value={dashGroup} onChange={(event) => setDashGroup(event.target.value)}><option value="all">Semua kelompok</option>{dashboardGroups.map((group) => <option key={group} value={group}>{group}</option>)}</select></label>
               <label><span>{teacherLabel}</span><select value={dashMustami} onChange={(event) => setDashMustami(event.target.value)}><option value="all">Semua {teacherLabel}</option>{users.map((user) => <option key={user.id} value={user.id}>{user.n}</option>)}</select></label></div>}

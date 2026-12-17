@@ -1,15 +1,53 @@
-.beranda{position:fixed;inset:0;z-index:800;overflow:auto;padding:0 16px calc(96px + env(safe-area-inset-bottom));color:var(--tx,#1c2b2a);background:linear-gradient(150deg,#f7f4ef 0%,#edf7f3 55%,#e8eff5 100%)}
-.beranda::before{content:"";position:fixed;right:-100px;top:-90px;width:280px;height:280px;border-radius:50%;background:rgba(16,185,129,.16);filter:blur(45px);pointer-events:none}
-.langit{margin:0 -16px 14px;padding:calc(24px + env(safe-area-inset-top)) 18px 18px;color:#fff;background:linear-gradient(145deg,#063b31,#087d68);border-radius:0 0 30px 30px;box-shadow:0 16px 38px rgba(6,59,49,.22)}
-.tanggal{display:flex;flex-direction:column;gap:2px}.tanggal small{color:#bce8dc}.tanggal b{font-size:14px}
-.waktu{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:18px 0 12px;font-size:10px;text-align:center}.waktu span{padding:7px 2px;border-radius:12px;background:rgba(255,255,255,.1)}.waktu b{display:block;font-size:16px;font-variant-numeric:tabular-nums}
-.langit button{padding:5px 9px;border-radius:99px;color:#dffff4;background:rgba(255,255,255,.12)}
-.kartu{margin:14px 0;padding:14px 16px;border:1px solid rgba(255,255,255,.85);border-radius:22px;background:rgba(255,255,255,.68);box-shadow:0 10px 30px rgba(40,70,80,.12);backdrop-filter:blur(18px)}
-.kartu>p{margin:0 0 12px}.pekan{display:flex;justify-content:space-between;align-items:flex-end;font-size:11px;text-align:center}.pekan i{display:block;width:25px;height:22px;margin:4px 0;border-radius:7px;background:#dce8e4}.pekan i.isi{background:#10b981}
-.menu{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.menu button{display:flex;flex-direction:column;align-items:center;gap:5px;padding:8px 2px;color:var(--tx,#1c2b2a);font-size:11px;animation:masuk .45s both}.menu i{display:grid;place-items:center;width:54px;height:54px;font-style:normal;border-radius:18px;color:#087d68;background:rgba(255,255,255,.78);border:1px solid rgba(255,255,255,.9);box-shadow:0 8px 20px rgba(40,70,80,.12);transition:transform .18s}.menu button:active i{transform:scale(.94)}
-.bawah{position:fixed;left:12px;right:12px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:900;display:flex;padding:6px;border:1px solid rgba(255,255,255,.9);border-radius:22px;background:rgba(248,250,249,.88);box-shadow:0 12px 35px rgba(31,50,48,.22);backdrop-filter:blur(18px)}
-.bawah button{display:flex;flex:1;flex-direction:column;align-items:center;gap:2px;padding:5px 3px;border-radius:16px;color:#71817e;font-size:10px;transition:.18s}.bawah button.aktif{color:#087d68;background:#ddf3eb}.bawah button:active{transform:scale(.96)}
-.kiblat{text-align:center;padding:55px 10px}.piring{width:220px;height:220px;margin:auto;border:3px solid #d0a83a;border-radius:50%;background:rgba(255,255,255,.7)}.jarum{height:100%;padding-top:14px;font-size:30px}.gambar{display:block;width:100%}
-@keyframes masuk{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-@media(min-width:901px){.beranda,.bawah{display:none}}
-@media(max-width:380px){.menu{grid-template-columns:repeat(2,1fr)}.waktu b{font-size:14px}}
+
+.ibadah{color:var(--tx)}
+.kaca,.ibadah .langit,.ibadah .menu i,.bawah{background:var(--gl);border:1px solid var(--gbd);box-shadow:var(--sh);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+.kaca,.ibadah .langit{border-radius:22px;padding:16px;margin-bottom:14px}
+.waktu{display:flex;justify-content:space-between;margin:12px 0;font-size:12px}
+.waktu b{display:block;font-size:17px;font-variant-numeric:tabular-nums}
+.langit button{background:none;border:0;color:var(--mu);padding:0}
+.ringkas{display:flex;gap:16px;align-items:center}
+.ringkas small{display:block;color:var(--mu)}
+.cincin{width:76px;height:76px;flex:none;border-radius:50%;display:grid;place-items:center}
+.cincin span{width:60px;height:60px;border-radius:50%;background:var(--bg1);display:grid;place-items:center;font-weight:700}
+.pekan{display:flex;justify-content:space-between;align-items:flex-end;font-size:12px;text-align:center;margin-top:12px}
+.pekan i{display:block;width:24px;height:10px;margin:4px 0;border-radius:4px;background:var(--line)}
+.pekan i.isi{background:var(--g)}
+.ibadah h3{margin:22px 0 10px;font-size:15px}
+.ibadah .menu{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:start;margin-bottom:8px}
+.ibadah .menu button{background:none;border:0;padding:0;color:var(--tx);font-size:12px;cursor:pointer}
+.ibadah .menu i{position:relative;display:grid;place-items:center;height:64px;margin-bottom:6px;border-radius:20px;color:var(--g)}
+.gembok{position:absolute;top:8px;right:8px;color:var(--mu)}
+.bawah{position:fixed;left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:900;display:flex;border-radius:26px;padding:6px;max-width:520px;margin:auto}
+.bawah button{flex:1;display:grid;justify-items:center;gap:2px;border:0;background:none;color:var(--mu);font-size:11px;padding:6px}
+.bawah button.aktif{color:var(--g);font-weight:700}
+body{padding-bottom:88px}
+.layar{color:var(--tx);background:linear-gradient(160deg,var(--bg1),var(--bg2))}
+.layar main>.kaca input:not([type=checkbox]){width:100%}
+.baru{display:flex;gap:8px;margin:10px 0}
+.butir{display:flex;justify-content:space-between;align-items:center;padding:8px 0}
+.coret{text-decoration:line-through;color:var(--mu)}
+.layar .utama{width:100%;margin-bottom:14px;padding:14px;background:var(--g);color:#fff;border:0}
+.kiblat{text-align:center;padding-top:40px}
+.piring{width:220px;height:220px;margin:auto;border:3px solid var(--g);border-radius:50%}
+.jarum{height:100%;padding-top:14px;font-size:30px}
+.gambar{display:block;width:100%}
+
+/* Penyesuaian layar HP */
+@media (max-width:600px){
+  .page:has(.ibadah){padding-left:12px;padding-right:12px}
+  .ibadah .menu{gap:8px}
+  .ibadah .menu i{height:58px;border-radius:18px}
+  .waktu{font-size:11px}
+  .waktu b{font-size:15px}
+  .layar header,.layar footer{flex-wrap:nowrap;overflow-x:auto;gap:4px;padding-left:8px;padding-right:8px;font-size:13px;white-space:nowrap}
+  .layar header button,.layar header select,.layar footer button{padding:7px 9px;font-size:13px;flex:none}
+  .layar footer{padding-bottom:calc(8px + env(safe-area-inset-bottom))}
+  .layar main{padding:6px}
+  /* 15 baris muat satu layar: ikut lebar dan tinggi HP */
+  .lembar{font-size:min(5.1vw,calc((100dvh - 150px) / 33));padding:6px}
+  .layar input,.layar select{font-size:16px}
+}
+@media (max-width:340px){.ibadah .menu{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+.ibadah hr{border:0;border-top:1px solid var(--line);margin:16px 24px}
+.bawah button{padding:11px}

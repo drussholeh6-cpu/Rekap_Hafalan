@@ -6,15 +6,17 @@
 .layar header{padding-top:calc(10px + env(safe-area-inset-top))}
 .layar main{flex:1;overflow:auto;padding:10px}
 .lembar{font-family:'Amiri Quran',serif;font-size:clamp(21px,6vw,30px);line-height:2.3;text-align:justify;background:#FFFDF6;border:3px double #C59B27;border-radius:8px;padding:14px}
-.lembar-15{height:calc(100dvh - 150px);min-height:520px;display:grid;grid-template-rows:repeat(15,minmax(0,1fr));gap:0;padding:18px 22px;line-height:1.15;font-size:clamp(18px,3.7vh,30px);text-align:justify;text-align-last:justify;overflow:hidden}
-.baris-quran{display:flex;align-items:center;justify-content:space-between;min-height:0;overflow:hidden;white-space:normal;overflow-wrap:anywhere}
 .lembar .samar{filter:blur(8px)}
 .lembar .aktif{background:#0F513222}
-.baris-quran.samar{filter:blur(8px)}
-.baris-quran.aktif{background:#0F513222;border-radius:6px}
 
-@media(max-width:560px){
-  .lembar-15{height:calc(100dvh - 138px);min-height:440px;padding:12px 14px;font-size:clamp(17px,3.15vh,25px)}
-  .layar header{padding-left:8px;padding-right:8px}
-  .layar header button,.layar header select{font-size:12px;padding:7px 8px}
-}
+.lembar{padding:8px;line-height:2.1;font-size:min(5vw,26px);max-width:520px;margin:auto}
+.baris{display:flex;justify-content:space-between;white-space:nowrap;overflow:hidden}
+.baris.tengah,.baris.basmala,.baris.surah-header{justify-content:center;gap:.3em}
+.baris.surah-header{border:1px solid #C59B27;border-radius:6px}
+
+.layar header.atas,.layar footer.kendali{flex-wrap:nowrap;gap:10px}
+.atas button,.kendali button{display:grid;place-items:center;width:46px;height:46px;flex:none;padding:0;border-radius:50%}
+.layar .atas .keluar{background:#b42318;color:#fff;border:0}
+.kendali span{display:flex;align-items:center;gap:4px;font-variant-numeric:tabular-nums}
+.layar footer.kendali{padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+.lembar{font-size:min(5vw,calc((100vh - 200px) / 32),26px);min-height:100%;display:flex;flex-direction:column;justify-content:center;box-sizing:border-box}

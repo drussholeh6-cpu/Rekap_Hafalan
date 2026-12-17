@@ -1,68 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
+import { X, Eye, EyeOff, ChevronLeft, ChevronRight, Play, Check, Timer } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import '@fontsource/amiri-quran';
 import './mushaf.css';
 
-const API = 'https://api.alquran.cloud/v1';
-const baca = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
-const tulis = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
-const ringkas = (a, surah) => ({ id: a.number, surah, no: a.numberInSurah, teks: a.text });
 const AWAL_JUZ = [1,22,42,62,82,102,121,142,162,182,201,222,242,262,282,302,322,342,362,382,402,422,442,462,482,502,522,542,562,582];
 
-function susun15Baris(ayat) {
-  const tokens = ayat.flatMap((a) => {
-    const teks = `${a.teks} ﴿${a.no.toLocaleString('ar-EG')}﴾`;
-    return teks.trim().split(/\s+/).map((token, index, all) => ({
-      token,
-      id: a.id,
-      akhirAyat: index === all.length - 1,
-    }));
-  });
-  if (!tokens.length) return [];
-  const total = tokens.reduce((n, item) => n + item.token.length + 1, 0);
-  const target = total / 15;
-  const baris = [];
-  let cur = [];
-  let ids = [];
-  let panjang = 0;
-  tokens.forEach((item, i) => {
-    cur.push(item.token);
-    if (!ids.includes(item.id)) ids.push(item.id);
-    panjang += item.token.length + 1;
-    const tersisa = tokens.length - i - 1;
-    const barisSisa = 15 - baris.length - 1;
-    if (baris.length < 14 && (panjang >= target || (barisSisa > tersisa))) {
-      baris.push({ teks: cur.join(' '), ids });
-      cur = [];
-      ids = [];
-      panjang = 0;
-    }
-  });
-  if (cur.length) baris.push({ teks: cur.join(' '), ids });
-  while (baris.length < 15) baris.push({ teks: '', ids: [] });
-  return baris.slice(0, 15);
-}
-
-async function json(url) {
-  const r = await fetch(url);
-  if (!r.ok) throw new Error('gagal');
-  return (await r.json()).data;
-}
 async function ambil(p) {
-  const simpan = baca(`hal:${p}`);
-  if (simpan) return simpan;
-  const ayat = (await json(`${API}/page/${p}/quran-uthmani`)).ayahs.map(a => ringkas(a, a.surah.englishName));
-  tulis(`hal:${p}`, ayat);
-  return ayat;
-}
-async function unduhSemua() {
-  const hal = {};
-  for (const s of (await json(`${API}/quran/quran-uthmani`)).surahs)
-    for (const a of s.ayahs) (hal[a.page] ||= []).push(ringkas(a, s.englishName));
-  // Hapus cache versi lama agar ruang cukup
-  Object.keys(localStorage).filter(k => k.startsWith('mushaf:')).forEach(k => localStorage.removeItem(k));
-  return Object.entries(hal).every(([p, v]) => tulis(`hal:${p}`, v));
+  const r = await fetch(`/mushaf/utsmani/${String(p).padStart(3, '0')}.json`);
+  if (!r.ok) throw new Error('gagal');
+  return r.json();
 }
 
 export function Halaman({ tutup }) {
@@ -73,10 +21,10 @@ export function Halaman({ tutup }) {
   const [buka, setBuka] = useState({});
   const [pilih, setPilih] = useState(null);
   const [detik, setDetik] = useState(0);
-  const [unduh, setUnduh] = useState('');
+  const lembar = useRef(null);
   const sentuh = useRef(null);
   const audio = useRef(null);
-  const [jenis, setJenis] = useState(() => baca('mushaf-jenis', 'utsmani'));
+  const [jenis, setJenis] = useState('utsmani');
   const [gagal, setGagal] = useState(false);
   const ke = n => setP(Math.min(604, Math.max(1, n)));
 
@@ -85,7 +33,7 @@ export function Halaman({ tutup }) {
     setAyat([]); setBuka({}); setPilih(null); setDetik(0); setInfo('Memuat…');
     tulis('hal-terakhir', p);
     ambil(p).then(a => { if (!batal) { setAyat(a); setInfo(''); } })
-      .catch(() => { if (!batal) setInfo('Halaman ini belum tersimpan. Sambungkan internet.'); });
+      .catch(() => { if (!batal) setInfo('Halaman gagal dimuat.'); });
     return () => { batal = true; audio.current?.pause(); };
   }, [p]);
 
@@ -102,6 +50,16 @@ export function Halaman({ tutup }) {
     const k = `baca:${new Date().toLocaleDateString('sv')}`;
     tulis(k, [...new Set([...baca(k, []), p])]);
   }, [detik >= 120]);
+
+  // Kecilkan huruf baris yang terlalu panjang agar tetap satu baris
+  useLayoutEffect(() => {
+    const pas = () => lembar.current?.querySelectorAll('.baris').forEach(b => {
+      b.style.fontSize = '';
+      let u = parseFloat(getComputedStyle(b).fontSize);
+      while (b.scrollWidth > b.clientWidth && u > 10) b.style.fontSize = `${(u -= 0.5)}px`;
+    });
+    pas(); document.fonts?.ready.then(pas);
+  }, [ayat, jenis]);
 
   function putar(id) {
     audio.current?.pause();
@@ -120,42 +78,31 @@ export function Halaman({ tutup }) {
 
   return (
     <div className="layar">
-      <header>
-        <button onClick={tutup}>Tutup</button>
-        <select value={AWAL_JUZ.filter(a => a <= p).length} onChange={e => ke(AWAL_JUZ[e.target.value - 1])}>
+      <header className="atas">
+        <button className="keluar" onClick={tutup} aria-label="Keluar dari mushaf"><X size={22} /></button>
+        <select aria-label="Juz" value={AWAL_JUZ.filter(a => a <= p).length} onChange={e => ke(AWAL_JUZ[e.target.value - 1])}>
           {AWAL_JUZ.map((_, i) => <option key={i} value={i + 1}>Juz {i + 1}</option>)}
         </select>
-        <select value={jenis} onChange={e => { setJenis(e.target.value); tulis('mushaf-jenis', e.target.value); }}>
-          <option value="utsmani">Utsmani</option><option value="kudus">Kudus</option>
-        </select>
-        <button onClick={() => { setUji(!uji); setBuka({}); }}>{uji ? 'Tampilkan' : 'Uji hafalan'}</button>
-        <button disabled={unduh === 'Mengunduh…'} onClick={() => {
-          setUnduh('Mengunduh…');
-          unduhSemua().then(ok => setUnduh(ok ? 'Tersimpan offline' : 'Memori penuh')).catch(() => setUnduh('Gagal, coba lagi'));
-        }}>{unduh || 'Unduh offline'}</button>
+        <b>{p}</b>
+        <button aria-label="Uji hafalan" onClick={() => { setUji(!uji); setBuka({}); }}>{uji ? <EyeOff size={20} /> : <Eye size={20} />}</button>
       </header>
       <main onTouchStart={e => { sentuh.current = e.touches[0].clientX; }} onTouchEnd={lepas}>
         {info && <p>{info}</p>}
         {jenis === 'kudus' ? (gagal ? <p>Gambar halaman {p} belum tersedia.</p> :
           <img className="gambar" alt={`Mushaf Kudus halaman ${p}`} src={`/mushaf/kudus/${String(p).padStart(3, '0')}.jpg`} onError={() => setGagal(true)} />) :
-        <div className="lembar lembar-15" dir="rtl" lang="ar">
-          {susun15Baris(ayat).map((baris, i) => (
-            <div key={i}
-              className={`baris-quran ${uji && baris.ids.some(id => !buka[id]) ? 'samar' : ''} ${baris.ids.includes(pilih) ? 'aktif' : ''}`}
-              onClick={() => {
-                if (!baris.ids.length) return;
-                setPilih(baris.ids[0]);
-                setBuka(current => ({ ...current, ...Object.fromEntries(baris.ids.map(id => [id, true])) }));
-              }}>{baris.teks}</div>
-          ))}
+        <div className="lembar" dir="rtl" lang="ar" ref={lembar}>
+          {ayat.map(([tipe, isi], i) => tipe !== 'text' ? <div key={i} className={`baris ${tipe}`}>{isi}</div> :
+            <div key={i} className={`baris ${p < 3 ? 'tengah' : ''}`}>
+              {isi.map(([id, kata], j) => <span key={j} className={`${uji && !buka[id] ? 'samar' : ''} ${pilih === id ? 'aktif' : ''}`}
+                onClick={() => { setPilih(id); setBuka({ ...buka, [id]: true }); }}>{kata}</span>)}
+            </div>)}
         </div>}
       </main>
-      <footer>
-        <button onClick={() => ke(p + 1)}>‹ Lanjut</button>
-        {pilih && <button onClick={() => putar(pilih)}>Putar 3x</button>}
-        <b>Hal {p}</b>
-        <span>{kurang ? `${Math.floor(kurang / 60)}:${String(kurang % 60).padStart(2, '0')}` : '✓ 2 menit'}</span>
-        <button onClick={() => ke(p - 1)}>Balik ›</button>
+      <footer className="kendali">
+        <button aria-label="Halaman berikutnya" onClick={() => ke(p + 1)}><ChevronLeft /></button>
+        <button aria-label="Putar ayat 3 kali" disabled={!pilih} onClick={() => putar(pilih)}><Play size={20} /></button>
+        <span>{kurang ? <><Timer size={16} /> {Math.floor(kurang / 60)}:{String(kurang % 60).padStart(2, '0')}</> : <Check size={20} />}</span>
+        <button aria-label="Halaman sebelumnya" onClick={() => ke(p - 1)}><ChevronRight /></button>
       </footer>
     </div>
   );

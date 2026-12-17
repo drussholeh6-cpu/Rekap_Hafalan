@@ -1,8 +1,11 @@
+import { Capacitor } from '@capacitor/core';
+import { App as Aplikasi } from '@capacitor/app';
+import { createPortal } from 'react-dom';
+import { BookOpen, Compass, Bell, Target, PenLine, Lock, LogIn, Home, Flame, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Geolocation } from '@capacitor/geolocation';
 import { Coordinates, CalculationParameters, PrayerTimes, Qibla } from 'adhan';
 import { Halaman, Alarm } from './Mushaf.jsx';
-import { BookOpen, Compass, BellRing, NotebookPen, Home, UserRound } from 'lucide-react';
 import './beranda.css';
 
 const baca = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
@@ -14,6 +17,32 @@ function jadwal([lat, lon]) {
   p.adjustments = { fajr: 2, sunrise: -2, dhuhr: 2, asr: 2, maghrib: 2, isha: 2 };
   const t = new PrayerTimes(new Coordinates(lat, lon), new Date(), p);
   return [['Subuh', t.fajr], ['Dzuhur', t.dhuhr], ['Asar', t.asr], ['Maghrib', t.maghrib], ['Isya', t.isha]];
+}
+
+const API_SHOLAT = 'https://api.myquran.com/v3/sholat/jadwal/eda80a3d5b344bc40f3bc04f65b7a357/today';
+
+function Sholat({ lokasi, cari, info }) {
+  const hariIni = new Date().toLocaleDateString('sv');
+  const [api, setApi] = useState(() => baca('sholat', null));
+  useEffect(() => {
+    fetch(API_SHOLAT).then(r => r.json()).then(({ data }) => {
+      const j = data.jadwal[hariIni];
+      if (!j) return;
+      const v = { tgl: hariIni, kota: data.kabko, j };
+      setApi(v);
+      try { localStorage.setItem('sholat', JSON.stringify(v)); } catch {}
+    }).catch(() => {});
+  }, []);
+  const resmi = api?.tgl === hariIni;
+  const daftar = resmi ? [['Subuh', api.j.subuh], ['Dzuhur', api.j.dzuhur], ['Asar', api.j.ashar], ['Maghrib', api.j.maghrib], ['Isya', api.j.isya]]
+    : lokasi ? jadwal(lokasi).map(([n, t]) => [n, jam(t)]) : [];
+  return (
+    <div className="langit">
+      <small>{new Date().toLocaleDateString('id-ID-u-ca-islamic-umalqura', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</small>
+      <div className="waktu">{daftar.map(([n, t]) => <span key={n}>{n}<b>{t}</b></span>)}</div>
+      {resmi ? <small>{api.kota}</small> : <button onClick={cari}>{info || 'Perkiraan dari GPS. Perbarui lokasi'}</button>}
+    </div>
+  );
 }
 
 function Kiblat({ lokasi }) {
@@ -34,23 +63,59 @@ function Kiblat({ lokasi }) {
   );
 }
 
-function Rekap() {
-  const hari = new Date();
-  const data = [...Array(7)].map((_, i) => {
-    const d = new Date(hari); d.setDate(hari.getDate() - hari.getDay() + i);
-    return baca(`baca:${d.toLocaleDateString('sv')}`, []).length;
-  });
+const tgl = (mundur = 0) => { const d = new Date(); d.setDate(d.getDate() - mundur); return d.toLocaleDateString('sv'); };
+const dibaca = mundur => baca(`baca:${tgl(mundur)}`, []).length;
+const simpan = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+
+function Ringkasan() {
+  const target = baca('target', 2);
+  const hariIni = dibaca(0);
+  const persen = Math.min(100, Math.round(hariIni / target * 100));
+  let streak = 0;
+  for (let i = dibaca(0) >= target ? 0 : 1; i < 366 && dibaca(i) >= target; i++) streak++;
   return (
-    <div className="kartu">
-      <p>Pekan ini kamu telah ngaji <b>{data.reduce((a, b) => a + b)}</b> halaman</p>
-      <div className="pekan">{data.map((n, i) => <span key={i}>{n || ''}<i className={n ? 'isi' : ''} />{'ASSRKJS'[i]}</span>)}</div>
+    <div className="kaca">
+      <div className="ringkas">
+        <div className="cincin" style={{ background: `conic-gradient(var(--g) ${persen}%, var(--line) 0)` }}><span>{persen}%</span></div>
+        <div><b>{hariIni} / {target} halaman</b><small>dibaca hari ini</small><small><Flame size={14} /> {streak} hari berturut-turut</small></div>
+      </div>
+      <div className="pekan">{[6, 5, 4, 3, 2, 1, 0].map(m => { const n = dibaca(m); const d = new Date(); d.setDate(d.getDate() - m);
+        return <span key={m}>{n || ''}<i className={n ? 'isi' : ''} />{d.toLocaleDateString('id-ID', { weekday: 'narrow' })}</span>; })}</div>
     </div>
   );
 }
 
-export default function Beranda() {
-  const [aktif, setAktif] = useState(true);
-  const [layar, setLayar] = useState('beranda');
+function TargetPribadi({ mengaji }) {
+  const [target, setTarget] = useState(() => baca('target', 2));
+  const [cek, setCek] = useState(() => baca('checkpoint', []));
+  const [teks, setTeks] = useState('');
+  const ubah = v => { setCek(v); simpan('checkpoint', v); };
+  return (
+    <>
+      <div className="kaca">
+        <b>Target harian: {target} halaman</b>
+        <input type="range" min="1" max="20" value={target} onChange={e => { setTarget(+e.target.value); simpan('target', +e.target.value); }} />
+      </div>
+      <Ringkasan />
+      <button className="utama" onClick={mengaji}>Lanjutkan dari halaman {baca('hal-terakhir', 582)}</button>
+      <div className="kaca">
+        <b>Checkpoint hafalan</b>
+        <div className="baru">
+          <input value={teks} placeholder="Mis. Hafal An-Naba 1–20" onChange={e => setTeks(e.target.value)} />
+          <button disabled={!teks.trim()} onClick={() => { ubah([...cek, { id: Date.now(), teks: teks.trim(), ok: false }]); setTeks(''); }}>Tambah</button>
+        </div>
+        {!cek.length && <small>Belum ada checkpoint.</small>}
+        {cek.map(c => <div className="butir" key={c.id}>
+          <label><input type="checkbox" checked={c.ok} onChange={() => ubah(cek.map(x => x.id === c.id ? { ...x, ok: !x.ok } : x))} /> <span className={c.ok ? 'coret' : ''}>{c.teks}</span></label>
+          <button aria-label="Hapus" onClick={() => ubah(cek.filter(x => x.id !== c.id))}><Trash2 size={16} /></button>
+        </div>)}
+      </div>
+    </>
+  );
+}
+
+export default function Ibadah({ items = [], page, go, onLogin }) {
+  const [layar, setLayar] = useState(null);
   const [lokasi, setLokasi] = useState(() => baca('lokasi', null));
   const [info, setInfo] = useState('');
   async function cari() {
@@ -58,56 +123,55 @@ export default function Beranda() {
     try {
       const { coords } = await Geolocation.getCurrentPosition();
       const l = [coords.latitude, coords.longitude];
-      setLokasi(l); setInfo('');
-      try { localStorage.setItem('lokasi', JSON.stringify(l)); } catch {}
+      setLokasi(l); setInfo(''); simpan('lokasi', l);
     } catch { setInfo('Lokasi gagal. Nyalakan GPS dan beri izin.'); }
   }
-  useEffect(() => { if (!lokasi) cari(); }, []);
-  useEffect(() => { document.body.style.paddingBottom = '72px'; }, []);
+  const tutup = () => setLayar(null);
+  // Tombol kembali HP menutup layar yang terbuka, bukan langsung keluar aplikasi
   useEffect(() => {
-    const bukaBeranda = () => { setAktif(true); setLayar('beranda'); };
-    window.addEventListener('hafalan-open-beranda', bukaBeranda);
-    return () => window.removeEventListener('hafalan-open-beranda', bukaBeranda);
-  }, []);
-  const kembali = () => setLayar('beranda');
-  const menu = [['mushaf', 'Al-Qur’an', 'mushaf', BookOpen], ['kiblat', 'Kiblat', 'kiblat', Compass], ['alarm', 'Pengingat', 'alarm', BellRing], ['app', 'Akun & Setoran', 'app', NotebookPen]];
-  const buka = (tujuan) => {
-    if (tujuan === 'app') {
-      setAktif(false);
-      window.dispatchEvent(new CustomEvent('hafalan-open-account'));
-      return;
-    }
-    setLayar(tujuan);
-  };
-
-  if (!aktif) return null;
+    if (!Capacitor.isNativePlatform()) return;
+    const h = Aplikasi.addListener('backButton', () => { if (layar) setLayar(null); else Aplikasi.exitApp(); });
+    return () => { h.then(x => x.remove()); };
+  }, [layar]);
+  const buka = k => { setLayar(k); if (k === 'kiblat' && !lokasi) cari(); };
+  const pindah = k => { tutup(); go?.(k); window.scrollTo(0, 0); };
+  const lain = items.filter(([k]) => k !== 'dash');
+  const setoran = lain.find(([k]) => k === 'setoran');
+  const keSetoran = () => onLogin ? onLogin() : setoran && pindah('setoran');
+  const tile = (key, Ikon, nama, klik, kunci) => <button key={key} onClick={klik}><i><Ikon size={26} />{kunci && <Lock size={13} className="gembok" />}</i>{nama}</button>;
+  const nav = (Ikon, nama, klik, aktif) => <button className={aktif ? 'aktif' : ''} aria-label={nama} onClick={klik}><Ikon size={23} /></button>;
+  const diBeranda = !page || page === 'dash';
 
   return (
-    <>
-      {layar === 'mushaf' && <Halaman tutup={kembali} />}
-      {layar === 'alarm' && <Alarm tutup={kembali} />}
-      {(layar === 'beranda' || layar === 'kiblat') && (
-        <div className="beranda">
-          {layar === 'kiblat' ? <Kiblat lokasi={lokasi} /> : <>
-            <div className="langit">
-              <div className="tanggal">
-                <small>{new Date().toLocaleDateString('id-ID-u-ca-islamic-umalqura', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} H</small>
-                <b>{new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</b>
-              </div>
-              <div className="waktu">{lokasi && jadwal(lokasi).map(([n, t]) => <span key={n}>{n}<b>{jam(t)}</b></span>)}</div>
-              <button onClick={cari}>{info || '📍 Perbarui lokasi'}</button>
-            </div>
-            <Rekap />
-            <div className="menu">{menu.map(([k, nama, ke, I]) => <button key={k} onClick={() => buka(ke)}><i><I size={24} /></i>{nama}</button>)}</div>
-          </>}
+    <div className="ibadah">
+      {diBeranda && <>
+        <Sholat lokasi={lokasi} cari={cari} info={info} />
+        <Ringkasan />
+        
+        <div className="menu">
+          {tile('q', BookOpen, 'Al-Qur’an', () => buka('mushaf'))}
+          {tile('k', Compass, 'Kiblat', () => buka('kiblat'))}
+          {tile('a', Bell, 'Alarm', () => buka('alarm'))}
+          {tile('t', Target, 'Target', () => buka('target'))}
         </div>
-      )}
-      {layar !== 'mushaf' && (
+        <hr />
+        <div className="menu">
+          {onLogin ? <>{tile('s', PenLine, 'Input Setoran', onLogin, true)}{tile('l', LogIn, 'Masuk', onLogin)}</>
+            : lain.map(([k, Ikon, nama]) => tile(k, Ikon, nama, () => pindah(k)))}
+        </div>
+      </>}
+      {createPortal(<>
+        {layar === 'mushaf' && <Halaman tutup={tutup} />}
+        {layar === 'alarm' && <Alarm tutup={tutup} />}
+        {(layar === 'kiblat' || layar === 'target') && <div className="layar"><header><button onClick={tutup}>Kembali</button><b>{layar === 'kiblat' ? 'Kiblat' : 'Target pribadi'}</b></header>
+          <main>{layar === 'kiblat' ? <Kiblat lokasi={lokasi} /> : <TargetPribadi mengaji={() => setLayar('mushaf')} />}</main></div>}
         <nav className="bawah">
-          {[['beranda', 'Beranda', Home], ['mushaf', 'Mushaf', BookOpen], ['app', 'Akun & Setoran', UserRound]].map(([k, n, I]) =>
-            <button key={k} className={layar === k ? 'aktif' : ''} onClick={() => k === 'app' ? buka('app') : setLayar(k)}><I size={20} /><span>{n}</span></button>)}
+          {nav(Home, 'Beranda', () => pindah('dash'), diBeranda && !layar)}
+          {nav(BookOpen, 'Mushaf', () => buka('mushaf'))}
+          {(onLogin || setoran) && nav(onLogin ? Lock : PenLine, 'Setoran', keSetoran, page === 'setoran')}
+          {nav(Target, 'Target', () => buka('target'), layar === 'target')}
         </nav>
-      )}
-    </>
+      </>, document.body)}
+    </div>
   );
 }
