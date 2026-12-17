@@ -1,7 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { App as Aplikasi } from '@capacitor/app';
 import { createPortal } from 'react-dom';
-import { BookOpen, Compass, Bell, Target, PenLine, Lock, LogIn, Home, Flame, Trash2, RefreshCw } from 'lucide-react';
+import { BookOpen, Compass, Bell, Target, PenLine, Lock, LogIn, Home, Flame, Trash2, RefreshCw, ArrowLeft } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Geolocation } from '@capacitor/geolocation';
 import { Coordinates, CalculationParameters, PrayerTimes, Qibla } from 'adhan';
@@ -21,10 +21,22 @@ function jadwal([lat, lon]) {
 
 const API_SHOLAT = 'https://api.myquran.com/v3/sholat/jadwal/eda80a3d5b344bc40f3bc04f65b7a357/today';
 
-function Sholat({ lokasi, cari, info }) {
+const KOTA = [
+  ['Lokasi perangkat', null],
+  ['Jakarta', [-6.2088, 106.8456]],
+  ['Bandung', [-6.9175, 107.6191]],
+  ['Semarang', [-6.9667, 110.4167]],
+  ['Yogyakarta', [-7.7956, 110.3695]],
+  ['Surabaya', [-7.2504, 112.7688]],
+  ['Malang', [-7.9826, 112.6308]],
+  ['Kediri', [-7.8481, 111.9960]],
+];
+
+function Sholat({ lokasi, lokasiNama, cari, pilihLokasi, info }) {
   const hariIni = new Date().toLocaleDateString('sv');
   const [api, setApi] = useState(() => baca('sholat', null));
   useEffect(() => {
+    if (lokasi) return;
     fetch(API_SHOLAT).then(r => r.json()).then(({ data }) => {
       const j = data.jadwal[hariIni];
       if (!j) return;
@@ -32,8 +44,8 @@ function Sholat({ lokasi, cari, info }) {
       setApi(v);
       try { localStorage.setItem('sholat', JSON.stringify(v)); } catch {}
     }).catch(() => {});
-  }, []);
-  const resmi = api?.tgl === hariIni;
+  }, [lokasi, hariIni]);
+  const resmi = !lokasi && api?.tgl === hariIni;
   const daftar = resmi ? [['Subuh', api.j.subuh], ['Dzuhur', api.j.dzuhur], ['Asar', api.j.ashar], ['Maghrib', api.j.maghrib], ['Isya', api.j.isya]]
     : lokasi ? jadwal(lokasi).map(([n, t]) => [n, jam(t)]) : [];
   let tanggalHijriah = '';
@@ -41,11 +53,29 @@ function Sholat({ lokasi, cari, info }) {
     tanggalHijriah = new Intl.DateTimeFormat('id-ID-u-ca-islamic-umalqura', { day: 'numeric', month: 'long', year: 'numeric' })
       .format(new Date()).replace(/\bAH\b/i, '').trim();
   } catch {}
+  const tanggalMasehi = new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const namaLokasi = lokasiNama || (lokasi ? 'Lokasi perangkat' : 'Kediri');
   return (
     <div className="langit">
-      <small>{tanggalHijriah ? `${tanggalHijriah} Hijriah` : new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</small>
+      <div className="tanggal-sholat">
+        {tanggalHijriah && <small>{tanggalHijriah} Hijriah</small>}
+        <small>{tanggalMasehi} Masehi</small>
+      </div>
       <div className="waktu">{daftar.map(([n, t]) => <span key={n}>{n}<b>{t}</b></span>)}</div>
-      {resmi ? <small>{api.kota}</small> : <button onClick={cari}>{info || 'Perkiraan dari GPS. Perbarui lokasi'}</button>}
+      <div className="lokasi-sholat">
+        <select aria-label="Lokasi sholat" value={lokasiNama || (lokasi ? 'Lokasi perangkat' : 'Kediri')} onChange={e => {
+          if (e.target.value === 'Lokasi perangkat') cari();
+          else {
+            const kota = KOTA.find(([nama]) => nama === e.target.value);
+            if (kota) pilihLokasi(kota[1], kota[0]);
+          }
+        }}>
+          <option>Lokasi perangkat</option>
+          {KOTA.slice(1).map(([nama]) => <option key={nama}>{nama}</option>)}
+        </select>
+        <small>{namaLokasi}</small>
+      </div>
+      {info && <small className="lokasi-info">{info}</small>}
     </div>
   );
 }
@@ -90,6 +120,7 @@ function Ringkasan() {
   for (let i = dibaca(0) >= target ? 0 : 1; i < 366 && dibaca(i) >= target; i++) streak++;
   return (
     <div className="kaca">
+      <small className="ringkasan-keterangan">Satu halaman dihitung setelah dibaca 30 detik atau ditandai selesai.</small>
       <div className="ringkas">
         <div className="cincin" style={{ background: `conic-gradient(var(--g) ${persen}%, var(--line) 0)` }}><span>{persen}%</span></div>
         <div><b>{hariIni} / {target} halaman</b><small>dibaca hari ini</small><small><Flame size={14} /> {streak} hari berturut-turut</small></div>
@@ -155,6 +186,7 @@ function TargetPribadi({ mengaji }) {
 export default function Ibadah({ items = [], page, go, onLogin }) {
   const [layar, setLayar] = useState(null);
   const [lokasi, setLokasi] = useState(() => baca('lokasi', null));
+  const [lokasiNama, setLokasiNama] = useState(() => baca('lokasi-nama', ''));
   const [info, setInfo] = useState('');
   const [updateInfo, setUpdateInfo] = useState('');
   async function cari() {
@@ -162,9 +194,14 @@ export default function Ibadah({ items = [], page, go, onLogin }) {
     try {
       const { coords } = await Geolocation.getCurrentPosition();
       const l = [coords.latitude, coords.longitude];
-      setLokasi(l); setInfo(''); simpan('lokasi', l);
+      setLokasi(l); setLokasiNama('Lokasi perangkat'); setInfo('Lokasi perangkat digunakan.');
+      simpan('lokasi', l); simpan('lokasi-nama', 'Lokasi perangkat');
     } catch { setInfo('Lokasi gagal. Nyalakan GPS dan beri izin.'); }
   }
+  const pilihLokasi = (koordinat, nama) => {
+    setLokasi(koordinat); setLokasiNama(nama); setInfo('');
+    simpan('lokasi', koordinat); simpan('lokasi-nama', nama);
+  };
   const tutup = () => setLayar(null);
   // Tombol kembali HP menutup layar yang terbuka, bukan langsung keluar aplikasi
   useEffect(() => {
@@ -205,7 +242,11 @@ export default function Ibadah({ items = [], page, go, onLogin }) {
   return (
     <div className="ibadah">
       {diBeranda && <>
-        <Sholat lokasi={lokasi} cari={cari} info={info} />
+        <div className="ibadah-header">
+          <div><small>Selamat datang</small><b>HafalanKu</b></div>
+          <span>{new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' })}</span>
+        </div>
+        <Sholat lokasi={lokasi} lokasiNama={lokasiNama} cari={cari} pilihLokasi={pilihLokasi} info={info} />
         <Ringkasan />
         
         <div className="menu">
@@ -225,8 +266,8 @@ export default function Ibadah({ items = [], page, go, onLogin }) {
       {createPortal(<>
         {layar === 'mushaf' && <Halaman tutup={tutup} />}
         {layar === 'alarm' && <Alarm tutup={tutup} />}
-        {(layar === 'kiblat' || layar === 'target') && <div className="layar"><header><button onClick={tutup}>Kembali</button><b>{layar === 'kiblat' ? 'Kiblat' : 'Target pribadi'}</b></header>
-          <main>{layar === 'kiblat' ? <Kiblat lokasi={lokasi} /> : <TargetPribadi mengaji={() => setLayar('mushaf')} />}</main></div>}
+        {(layar === 'kiblat' || layar === 'target') && <div className={`layar ${layar === 'target' ? 'target-layar' : ''}`}><header className="atas"><button className="keluar" onClick={tutup} aria-label="Kembali"><ArrowLeft size={22} /></button><div className="mushaf-judul"><small>{layar === 'kiblat' ? 'Arah' : 'Hafalan'}</small><b>{layar === 'kiblat' ? 'Kiblat' : 'Target pribadi'}</b></div><span aria-hidden="true" /></header>
+          <main>{layar === 'kiblat' ? <section className="target-panel"><Kiblat lokasi={lokasi} /></section> : <section className="target-panel"><TargetPribadi mengaji={() => setLayar('mushaf')} /></section>}</main></div>}
         <nav className="bawah">
           {nav(Home, 'Beranda', () => pindah('dash'), diBeranda && !layar)}
           {nav(BookOpen, 'Mushaf', () => buka('mushaf'))}

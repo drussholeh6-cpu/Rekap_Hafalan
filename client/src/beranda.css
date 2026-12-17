@@ -1,5 +1,11 @@
 
 .ibadah{color:var(--tx)}
+.ibadah-header{display:flex;align-items:center;justify-content:space-between;margin:2px 2px 12px}
+.ibadah-header div{display:grid}
+.ibadah-header small{color:var(--mu);font-size:11px}
+.ibadah-header b{font-family:Georgia,'Times New Roman',serif;font-size:22px}
+.ibadah-header>span{color:var(--mu);font-size:11px;text-align:right}
+.ringkasan-keterangan{display:block;margin-bottom:10px;color:var(--mu);font-size:11px}
 .kaca,.ibadah .langit,.ibadah .menu i,.bawah{background:var(--gl);border:1px solid var(--gbd);box-shadow:var(--sh);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
 .kaca,.ibadah .langit{border-radius:22px;padding:16px;margin-bottom:14px}
 .waktu{display:flex;justify-content:space-between;margin:12px 0;font-size:12px}
@@ -8,7 +14,7 @@
 .ringkas{display:flex;gap:16px;align-items:center}
 .ringkas small{display:block;color:var(--mu)}
 .cincin{width:76px;height:76px;flex:none;border-radius:50%;display:grid;place-items:center}
-.cincin span{width:60px;height:60px;border-radius:50%;background:var(--bg1);display:grid;place-items:center;font-weight:700}
+.cincin span{width:60px;height:60px;border-radius:50%;background:var(--gl);border:1px solid var(--gbd);backdrop-filter:blur(14px);display:grid;place-items:center;font-weight:700}
 .pekan{display:flex;justify-content:space-between;align-items:flex-end;font-size:12px;text-align:center;margin-top:12px}
 .pekan i{display:block;width:24px;height:10px;margin:4px 0;border-radius:4px;background:var(--line)}
 .pekan i.isi{background:var(--g)}
@@ -60,3 +66,16 @@ body{padding-bottom:88px}
 .target-rentang select,.target-rentang input{width:100%;box-sizing:border-box;border:1px solid var(--gbd);border-radius:10px;background:var(--gl);color:var(--tx);padding:9px}
 .target-halaman{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .update-status{display:block;text-align:center;margin:-4px 0 12px;color:var(--mu)}
+.tanggal-sholat{display:grid;gap:2px;text-align:center}
+.lokasi-sholat{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:8px}
+.lokasi-sholat select{max-width:180px;border:1px solid var(--gbd);border-radius:9px;background:var(--gl);color:var(--tx);padding:5px 8px}
+.lokasi-sholat small{display:none}
+.lokasi-info{display:block;text-align:center;margin-top:5px}
+.ibadah .menu button i{transition:transform .22s cubic-bezier(.2,.8,.2,1),box-shadow .22s ease,background .22s ease}
+.ibadah .menu button:hover i{transform:translateY(-4px) scale(1.03);box-shadow:0 14px 28px rgba(5,150,105,.18)}
+.ibadah .menu button:active i{transform:scale(.94)}
+.ibadah .menu button{animation:menu-enter .38s both}
+.ibadah .menu button:nth-child(2){animation-delay:.04s}.ibadah .menu button:nth-child(3){animation-delay:.08s}.ibadah .menu button:nth-child(4){animation-delay:.12s}.ibadah .menu button:nth-child(5){animation-delay:.16s}
+@keyframes menu-enter{from{opacity:0;transform:translateY(8px) scale(.96)}to{opacity:1;transform:none}}
+.bawah{border:1px solid var(--gbd);background:var(--gl);backdrop-filter:blur(24px) saturate(160%)}
+.bawah button.aktif i,.bawah button.aktif svg{animation:nav-pulse .32s ease}

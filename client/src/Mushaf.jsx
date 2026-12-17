@@ -40,11 +40,20 @@ export function Halaman({ tutup }) {
   const audio = useRef(null);
   const [jenis, setJenis] = useState('utsmani');
   const [gagal, setGagal] = useState(false);
+  const [dicatat, setDicatat] = useState(false);
   const ke = n => setP(Math.min(604, Math.max(1, n)));
+  const catatHalaman = () => {
+    const k = `baca:${new Date().toLocaleDateString('sv')}`;
+    const sudah = baca(k, []);
+    if (!sudah.includes(p)) tulis(k, [...sudah, p]);
+    setDicatat(true);
+    window.dispatchEvent(new Event('hafalan-data'));
+  };
 
   useEffect(() => {
     let batal = false;
     setAyat([]); setBuka({}); setPilih(null); setDetik(0); setInfo('Memuat…');
+    setDicatat(baca(`baca:${new Date().toLocaleDateString('sv')}`, []).includes(p));
     tulis('hal-terakhir', p);
     ambil(p).then(a => { if (!batal) { setAyat(a); setInfo(''); } })
       .catch(() => { if (!batal) setInfo('Halaman gagal dimuat.'); });
@@ -58,13 +67,11 @@ export function Halaman({ tutup }) {
   }, [ayat]);
 
   useEffect(() => { setGagal(false); }, [p, jenis]);
-  // Catat halaman yang sudah dibaca 2 menit untuk rekap pekanan
+  // Catat halaman setelah dibaca 30 detik untuk rekap dan capaian harian
   useEffect(() => {
-    if (detik < 120) return;
-    const k = `baca:${new Date().toLocaleDateString('sv')}`;
-    tulis(k, [...new Set([...baca(k, []), p])]);
-    window.dispatchEvent(new Event('hafalan-data'));
-  }, [detik >= 120]);
+    if (detik !== 30) return;
+    catatHalaman();
+  }, [detik, p]);
 
   // Kecilkan huruf baris yang terlalu panjang agar tetap satu baris
   useLayoutEffect(() => {
@@ -89,7 +96,7 @@ export function Halaman({ tutup }) {
     const dx = e.changedTouches[0].clientX - sentuh.current;
     if (Math.abs(dx) > 60) ke(p + (dx > 0 ? 1 : -1));
   }
-  const kurang = Math.max(0, 120 - detik);
+  const kurang = Math.max(0, 30 - detik);
   const indeksSurah = SURAH.reduce((terpilih, [, mulai], i) => mulai <= p ? i : terpilih, 0);
 
   return (
@@ -128,7 +135,13 @@ export function Halaman({ tutup }) {
       <footer className="kendali">
         <button aria-label="Halaman berikutnya" onClick={() => ke(p + 1)}><ChevronLeft /></button>
         <button aria-label="Putar ayat 3 kali" disabled={!pilih} onClick={() => putar(pilih)}><Play size={20} /></button>
-        <span>{kurang ? <><Timer size={16} /> {Math.floor(kurang / 60)}:{String(kurang % 60).padStart(2, '0')}</> : <Check size={20} />}</span>
+        <button
+          className={dicatat ? 'selesai' : ''}
+          aria-label="Tandai halaman selesai"
+          title={dicatat ? 'Halaman sudah tercatat' : 'Tandai halaman selesai'}
+          onClick={catatHalaman}
+        ><Check size={20} /></button>
+        <span>{kurang ? <><Timer size={16} /> 0:{String(kurang).padStart(2, '0')}</> : <small>Tercatat</small>}</span>
         <button aria-label="Halaman sebelumnya" onClick={() => ke(p - 1)}><ChevronRight /></button>
       </footer>
     </div>
@@ -159,13 +172,18 @@ export function Alarm({ tutup }) {
     }
   }
   return (
-    <div className="layar">
-      <header><button onClick={tutup}>Tutup</button><b>Pengingat mengaji</b></header>
+    <div className="layar alarm-layar">
+      <header className="atas"><button className="keluar" onClick={tutup} aria-label="Kembali"><ArrowLeft size={22} /></button><div className="mushaf-judul"><small>Pengingat</small><b>Alarm mengaji</b></div><span aria-hidden="true" /></header>
       <main>
-        <input type="time" value={jam} onChange={e => setJam(e.target.value)} />
-        <button onClick={() => pasang(true)} disabled={!jam}>Aktifkan</button>
-        <button onClick={() => pasang(false)}>Matikan</button>
-        <p>{info}</p>
+        <section className="alarm-panel">
+          <small>Waktu pengingat harian</small>
+          <input className="alarm-jam" type="time" value={jam} onChange={e => setJam(e.target.value)} />
+          <div className="alarm-actions">
+            <button className="alarm-aktif" onClick={() => pasang(true)} disabled={!jam}>Aktifkan</button>
+            <button onClick={() => pasang(false)}>Matikan</button>
+          </div>
+          {info && <p className="alarm-info" role="status">{info}</p>}
+        </section>
       </main>
     </div>
   );
