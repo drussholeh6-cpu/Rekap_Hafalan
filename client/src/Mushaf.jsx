@@ -5,6 +5,13 @@ import { LocalNotifications } from '@capacitor/local-notifications';
 import '@fontsource/amiri-quran';
 import './mushaf.css';
 
+const baca = (k, d) => {
+  try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; }
+};
+const tulis = (k, v) => {
+  try { localStorage.setItem(k, JSON.stringify(v)); } catch {}
+};
+
 const AWAL_JUZ = [1,22,42,62,82,102,121,142,162,182,201,222,242,262,282,302,322,342,362,382,402,422,442,462,482,502,522,542,562,582];
 
 async function ambil(p) {
@@ -14,7 +21,10 @@ async function ambil(p) {
 }
 
 export function Halaman({ tutup }) {
-  const [p, setP] = useState(() => baca('hal-terakhir', 582));
+  const [p, setP] = useState(() => {
+    const tersimpan = Number(baca('hal-terakhir', 582));
+    return Number.isInteger(tersimpan) ? Math.min(604, Math.max(1, tersimpan)) : 582;
+  });
   const [ayat, setAyat] = useState([]);
   const [info, setInfo] = useState('');
   const [uji, setUji] = useState(false);
@@ -117,11 +127,19 @@ export function Alarm({ tutup }) {
       await LocalNotifications.cancel({ notifications: [{ id: 1 }] });
       if (!aktif) return setInfo('Alarm dimatikan.');
       if ((await LocalNotifications.requestPermissions()).display !== 'granted') return setInfo('Izin notifikasi ditolak.');
+      const izinAlarm = await LocalNotifications.checkExactNotificationSetting();
+      if (izinAlarm.exact_alarm !== 'granted') {
+        await LocalNotifications.changeExactNotificationSetting();
+        return setInfo('Aktifkan izin alarm tepat waktu, lalu tekan Aktifkan lagi.');
+      }
       const [hour, minute] = jam.split(':').map(Number);
       await LocalNotifications.schedule({ notifications: [{ id: 1, title: 'Waktunya mengaji', body: 'Buka HafalanKu dan lanjutkan hafalanmu.', schedule: { on: { hour, minute }, allowWhileIdle: true } }] });
       tulis('alarm-jam', jam);
       setInfo(`Pengingat harian pukul ${jam} aktif.`);
-    } catch { setInfo('Alarm gagal dipasang.'); }
+    } catch (error) {
+      console.error('Alarm gagal dipasang', error);
+      setInfo('Alarm gagal dipasang.');
+    }
   }
   return (
     <div className="layar">
