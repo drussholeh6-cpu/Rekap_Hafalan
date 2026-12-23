@@ -1,4 +1,4 @@
-import { handleApi } from './api.js';
+import { handleApi, scheduledSync } from './api.js';
 
 export default {
   async fetch(request, env) {
@@ -9,5 +9,9 @@ export default {
     }
 
     return env.ASSETS.fetch(request);
+  },
+
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(scheduledSync(env));
   },
 };

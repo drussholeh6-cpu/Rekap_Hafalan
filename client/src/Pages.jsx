@@ -1,3 +1,4 @@
+import SheetsCard from './SheetsCard.jsx';
 import { useState, useEffect } from 'react';
 import { Search, Trash2, Plus, X, Clock, LogIn, ShieldCheck, Eye, EyeOff, Download, Upload, Copy, BookOpen, BarChart3, UsersRound, CheckCircle2 } from 'lucide-react';
 import { friendlyErrorMessage } from './messages.js';
@@ -1234,6 +1235,7 @@ export function InstitutionsPage({ role, institutionId, call, reload, onInstitut
             <a className="gb sm" href={institutionUrl} target="_blank" rel="noreferrer">Buka</a>
           </div>
         </section>
+        {selected.id === institutionId && <SheetsCard call={call} />}
         <label>Nama lembaga</label><input value={selected.name || ''} onChange={(event) => setSelected((current) => ({ ...current, name: event.target.value }))} />
         <label>Nama dashboard</label><input value={selected.dashboard_name || ''} onChange={(event) => setSelected((current) => ({ ...current, dashboard_name: event.target.value }))} />
         <label>Nama peran pembimbing</label>

@@ -1,3 +1,5 @@
+import { sheetsRoute, sheetsCallback, syncDue } from './sheets.js';
+
 const JSON_HEADERS = { 'Content-Type': 'application/json; charset=utf-8' };
 
 export async function handleApi(request, env, url) {
@@ -35,9 +37,16 @@ export async function handleApi(request, env, url) {
       return await activateRoute(token, body, env);
     }
 
+    if (method === 'GET' && path === '/api/sheets/callback') {
+      return await sheetsCallback(request, env, url, rest);
+    }
+
     const auth = await authenticateRequest(request, env);
     if (auth instanceof Response) return auth;
 
+    if (path === '/api/sheets' || path.startsWith('/api/sheets/')) {
+      return await sheetsRoute(method, path, auth, env, rest);
+    }
     if (method === 'GET' && path === '/api/auth/me') {
       return json({ profile: publicProfile(auth) });
     }
@@ -109,6 +118,8 @@ export async function handleApi(request, env, url) {
     return json({ error: error.message || 'Terjadi kesalahan pada backend.' }, status);
   }
 }
+
+export const scheduledSync = (env) => syncDue(env, rest);
 
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), {
