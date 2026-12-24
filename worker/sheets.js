@@ -152,7 +152,7 @@ async function allRows(env, rest, query) {
   }
 }
 
-export function buildTabs(setoran, santri) {
+export function buildTabs(setoran, santri, lembaga = '') {
   const groupOf = new Map(santri.map((s) => [s.id, String(s.kelompok || '').trim() || 'Tanpa kelompok']));
   const groups = new Map();
   for (const row of setoran) {
@@ -160,21 +160,50 @@ export function buildTabs(setoran, santri) {
     if (!groups.has(group)) groups.set(group, []);
     groups.get(group).push(row);
   }
-  const time = (value) => new Date(value).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'medium', timeStyle: 'short' });
+  const wib = (value, options) => new Date(value).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', ...options });
+  const tanggal = (value) => wib(value, { day: '2-digit', month: '2-digit', year: 'numeric' });
+  const jam = (value) => wib(value, { hour: '2-digit', minute: '2-digit' });
   const used = new Set();
-  const tabs = [...groups].sort(([a], [b]) => a.localeCompare(b, 'id')).map(([group, rows]) => {
+  const tabs = [...groups].sort(([a], [b]) => a.localeCompare(b, 'id', { numeric: true })).map(([group, rows]) => {
     const base = `Kelompok ${group}`.replace(/[[\]*?/\\:']/g, '-').slice(0, 90);
     let title = base;
     for (let n = 2; used.has(title.toLowerCase()); n++) title = `${base} (${n})`;
     used.add(title.toLowerCase());
     return {
-      title, group, count: rows.length, latest: rows[0]?.t,
-      values: [['Waktu (WIB)', 'Nama Santri', 'Jenis', 'Juz', 'Halaman', 'Nilai', 'Catatan'],
-        ...rows.map((r) => [time(r.t), r.santri_nama, r.j, r.juz, `${r.h}-${r.h_akhir ?? r.h}`, r.r, r.c || ''])],
+      title, group, count: rows.length, latest: rows[0]?.t, widths: [45, 95, 60, 190, 95, 50, 75, 50, 300],
+      values: [['Rekap Setoran Hafalan'], [[lembaga, `Kelompok ${group}`].filter(Boolean).join(' - ')], [],
+        ['No', 'Tanggal', 'Jam', 'Nama Santri', 'Jenis', 'Juz', 'Halaman', 'Nilai', 'Catatan'],
+        ...rows.map((r, i) => [i + 1, tanggal(r.t), jam(r.t), r.santri_nama, r.j, r.juz, `${r.h}-${r.h_akhir ?? r.h}`, r.r, r.c || ''])],
     };
   });
-  const summary = { title: 'Ringkasan', values: [['Kelompok', 'Jumlah Setoran', 'Setoran Terakhir (WIB)'], ...tabs.map((t) => [t.group, t.count, time(t.latest)])] };
+  const summary = {
+    title: 'Ringkasan', widths: [45, 180, 130, 160],
+    values: [['Ringkasan Setoran Hafalan'], [lembaga], [],
+      ['No', 'Kelompok', 'Jumlah Setoran', 'Setoran Terakhir'],
+      ...tabs.map((t, i) => [i + 1, t.group, t.count, tanggal(t.latest)])],
+  };
   return [summary, ...tabs];
+}
+
+// Tata letak laporan: judul di atas, tabel bergaris, warna kalem.
+export function formatRequests(sheetId, { widths, values }, oldRules = 0) {
+  const columns = widths.length;
+  const area = (startRowIndex, endRowIndex, from = 0, to = columns) => ({ sheetId, startRowIndex, endRowIndex, startColumnIndex: from, endColumnIndex: to });
+  const format = (range, userEnteredFormat) => ({ repeatCell: { range, cell: { userEnteredFormat }, fields: `userEnteredFormat(${Object.keys(userEnteredFormat).join(',')})` } });
+  const line = { style: 'SOLID', color: { red: 0.65, green: 0.65, blue: 0.65 } };
+  const end = values.length;
+  const center = columns === 4 ? [[0, 1], [2, 4]] : [[0, 3], [5, 8]];
+  return [
+    ...Array.from({ length: oldRules }, () => ({ deleteConditionalFormatRule: { sheetId, index: 0 } })),
+    { repeatCell: { range: { sheetId }, cell: {}, fields: 'userEnteredFormat' } },
+    { updateSheetProperties: { properties: { sheetId, gridProperties: { frozenRowCount: 4 } }, fields: 'gridProperties.frozenRowCount' } },
+    format(area(0, 1), { textFormat: { bold: true, fontSize: 13 } }),
+    format(area(3, end), { verticalAlignment: 'TOP', wrapStrategy: 'WRAP' }),
+    format(area(3, 4), { backgroundColor: { red: 0.85, green: 0.92, blue: 0.85 }, textFormat: { bold: true }, horizontalAlignment: 'CENTER' }),
+    ...(end > 4 ? center.map(([from, to]) => format(area(4, end, from, to), { horizontalAlignment: 'CENTER' })) : []),
+    { updateBorders: { range: area(3, end), top: line, bottom: line, left: line, right: line, innerHorizontal: line, innerVertical: line } },
+    ...widths.map((pixelSize, i) => ({ updateDimensionProperties: { range: { sheetId, dimension: 'COLUMNS', startIndex: i, endIndex: i + 1 }, properties: { pixelSize }, fields: 'pixelSize' } })),
+  ];
 }
 
 async function syncOne(env, rest, connection) {
@@ -182,16 +211,17 @@ async function syncOne(env, rest, connection) {
   const save = (body) => rest(env, rowOf(id), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: { last_checked_at: new Date().toISOString(), ...body } });
   try {
     const filter = `institution_id=eq.${encodeURIComponent(id)}`;
-    const [setoran, santri] = await Promise.all([
+    const [setoran, santri, [institution]] = await Promise.all([
       allRows(env, rest, `setoran?select=santri_id,santri_nama,t,j,juz,h,h_akhir,r,c&${filter}&order=t.desc,id.asc`),
       allRows(env, rest, `santri?select=id,kelompok&${filter}&order=id.asc`),
+      rest(env, `institutions?select=name&id=eq.${encodeURIComponent(id)}&limit=1`),
     ]);
-    const tabs = buildTabs(setoran, santri);
-    const hash = b64(await crypto.subtle.digest('SHA-256', enc.encode(JSON.stringify(tabs))));
+    const tabs = buildTabs(setoran, santri, institution?.name);
+    const hash = b64(await crypto.subtle.digest('SHA-256', enc.encode(`v3:${JSON.stringify(tabs)}`)));
     if (hash !== connection.data_hash) {
       const { access_token: token } = await tokenRequest(env, { grant_type: 'refresh_token', refresh_token: await open(env, connection.refresh_token) });
       const base = `${API}/${connection.spreadsheet_id}`;
-      const meta = await google(`${base}?fields=sheets.properties.title`, token);
+      const meta = await google(`${base}?fields=sheets.properties(sheetId,title)`, token);
       const existing = meta.sheets.map((s) => s.properties.title);
       const missing = tabs.filter((t) => !existing.includes(t.title));
       if (missing.length) await google(`${base}:batchUpdate`, token, 'POST', { requests: missing.map((t) => ({ addSheet: { properties: { title: t.title } } })) });
@@ -201,6 +231,9 @@ async function syncOne(env, rest, connection) {
       await google(`${base}/values:batchClear`, token, 'POST', { ranges: owned.map(range) });
       // RAW: isi catatan tidak pernah dijalankan sebagai rumus.
       await google(`${base}/values:batchUpdate`, token, 'POST', { valueInputOption: 'RAW', data: tabs.map((t) => ({ range: `${range(t.title)}!A1`, values: t.values })) });
+      const { sheets } = await google(`${base}?fields=sheets(properties(sheetId,title),conditionalFormats)`, token);
+      const found = new Map(sheets.map((x) => [x.properties.title, x]));
+      await google(`${base}:batchUpdate`, token, 'POST', { requests: tabs.flatMap((t) => formatRequests(found.get(t.title).properties.sheetId, t, found.get(t.title).conditionalFormats?.length)) });
     }
     await save({ data_hash: hash, last_error: null, ...(hash !== connection.data_hash ? { last_sync_at: new Date().toISOString() } : {}) });
     return null;

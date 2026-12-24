@@ -18,5 +18,5 @@ crons = ["*/5 * * * *"]
 
 [vars]
 # Isi Client ID dari Google Cloud (bukan rahasia)
-GOOGLE_CLIENT_ID = ""
+GOOGLE_CLIENT_ID = "340092210112-1gdh7uktg73vo1u2svkpq65alk40hkdu.apps.googleusercontent.com"
 PUBLIC_APP_URL = "https://smart-tahfidz.web.id"

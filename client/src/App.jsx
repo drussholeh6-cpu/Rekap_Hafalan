@@ -209,15 +209,13 @@ export default function App() {
     setAuth(null); setSantri([]); setSetoran([]); setUjian([]); setUsers([]);
   };
   const installApp = async () => {
-    const apkUrl = import.meta.env.VITE_APK_URL || '/HafalanKu.apk';
     const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
-    if (!isIos) { window.location.assign(apkUrl); return; }
     if (isInstalled) {
       setInstallHelp('installed');
       return;
     }
     if (!installPrompt) {
-      setInstallHelp('ios');
+      setInstallHelp(isIos ? 'ios' : 'pwa');
       return;
     }
     try {
@@ -311,15 +309,13 @@ export default function App() {
   const guide = localizeTeacherLabel(INFO[role === 'ustadz' ? 'guideU' : 'guideA'], teacherLabel);
   const installDialog = installHelp && <div className="ov" onClick={() => setInstallHelp('')}>
     <section className="card pad modal install-modal" role="dialog" aria-modal="true" aria-labelledby="install-help-title" onClick={(event) => event.stopPropagation()}>
-      <div className="install-modal-head"><h2 id="install-help-title">{installHelp === 'installed' ? 'Aplikasi sudah terpasang' : 'Pasang Rekap Hafalan'}</h2>
+      <div className="install-modal-head"><h2 id="install-help-title">{installHelp === 'installed' ? 'Aplikasi sudah terpasang' : 'Pasang Rekap Hafalan (PWA)'}</h2>
         <button type="button" className="gb ic sm" aria-label="Tutup" onClick={() => setInstallHelp('')}><X size={16} /></button></div>
       {installHelp === 'ios'
         ? <p className="mu">Di iPhone/iPad, buka menu Bagikan di Safari, pilih <b>Tambahkan ke Layar Utama</b>, lalu tekan <b>Tambah</b>.</p>
         : installHelp === 'installed'
           ? <p className="mu">Rekap Hafalan sudah terpasang di perangkat ini. Buka aplikasi dari layar utama atau daftar aplikasi.</p>
-          : installHelp === 'apk'
-            ? <><p className="mu">Android dapat mengunduh APK langsung. Tempatkan file APK rilis sebagai <b>/HafalanKu.apk</b> atau atur <b>VITE_APK_URL</b>.</p><a className="gb pri install-help-close" href={import.meta.env.VITE_APK_URL || '/HafalanKu.apk'}>Unduh APK Android</a></>
-            : <p className="mu">Buka menu browser lalu pilih <b>Install aplikasi</b> atau <b>Tambahkan ke layar utama</b>. Instalasi memerlukan koneksi HTTPS.</p>}
+          : <p className="mu">Pasang versi web aplikasi (PWA): buka menu browser lalu pilih <b>Install aplikasi</b>, <b>Pasang aplikasi</b>, atau <b>Tambahkan ke layar utama</b>. Pemasangan memerlukan koneksi HTTPS.</p>}
       <button type="button" className="gb pri install-help-close" onClick={() => setInstallHelp('')}>Mengerti</button>
     </section>
   </div>;
@@ -356,7 +352,7 @@ export default function App() {
         <div className="sb"><span className="lg"><BookOpen size={18} /></span><b>{institution?.dashboard_name || 'HafalanKu'}</b></div>
         <nav>{groups(role).map(([g, items]) => <div className="grp" key={g}><small>{g}</small>
           {items.map(([k, I]) => <button key={k} className={`ni ${page === k ? 'on' : ''}`} onClick={() => go(k)}><I size={18} />{TITLE[k]}</button>)}</div>)}
-          <button type="button" className="ni install-app-nav" onClick={installApp}><Download size={18} />Install aplikasi</button>
+          <button type="button" className="ni install-app-nav" onClick={installApp}><Download size={18} />Pasang aplikasi (PWA)</button>
         </nav>
         <div className="prof">
           <div className="pr1"><span className="av">{auth.profile.nama.slice(0, 2).toUpperCase()}</span><div><b>{auth.profile.nama}</b><small>{roleLabel}</small></div></div>

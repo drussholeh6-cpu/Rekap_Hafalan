@@ -1182,6 +1182,26 @@ export function InstitutionsPage({ role, institutionId, call, reload, onInstitut
       setBusy(false);
     }
   };
+  const addExamCriterion = () => {
+    setSelected((current) => {
+      const examCriteria = current.exam_criteria || [];
+      const usedKeys = new Set(examCriteria.map((criterion) => criterion.key));
+      let number = examCriteria.length + 1;
+      let key = `kriteria-${number}`;
+      while (usedKeys.has(key)) {
+        number += 1;
+        key = `kriteria-${number}`;
+      }
+      return {
+        ...current,
+        exam_criteria: [...examCriteria, {
+          key,
+          label: 'Kriteria baru',
+          max: 5,
+        }],
+      };
+    });
+  };
   const copyInstitutionUrl = async () => {
     try {
       await navigator.clipboard.writeText(institutionUrl);
@@ -1273,14 +1293,7 @@ export function InstitutionsPage({ role, institutionId, call, reload, onInstitut
                 }))}>Hapus</button>
             </div>)}
           </div>
-          {selected.exam_criteria.length < 20 && <button type="button" className="gb sm" onClick={() => setSelected((current) => ({
-            ...current,
-            exam_criteria: [...(current.exam_criteria || []), {
-              key: `kriteria-${(current.exam_criteria || []).length + 1}`,
-              label: 'Kriteria baru',
-              max: 5,
-            }],
-          }))}>+ Tambah kriteria</button>}
+          {selected.exam_criteria.length < 20 && <button type="button" className="gb sm" onClick={addExamCriterion}>+ Tambah kriteria</button>}
         </section>
         <button className="gb pri" disabled={busy} onClick={save}>{busy ? 'Menyimpan…' : 'Simpan Pengaturan'}</button>
       </>}
