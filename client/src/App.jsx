@@ -1,12 +1,14 @@
 import Ibadah from './Beranda.jsx';
 import { useEffect, useMemo, useState, useCallback } from 'react';
-import { BookOpen, LayoutDashboard, PenLine, GraduationCap, Users, UserCheck, Layers, Database, ScrollText, FileText, LogOut, Menu, Check, Sparkles, Sun, Moon, Download, X } from 'lucide-react';
+import { BookOpen, LayoutDashboard, PenLine, GraduationCap, Users, UserCheck, Layers, Database, ScrollText, FileText, LogOut, Menu, Check, Sparkles, Sun, Moon, Download, X, MessageCircle, Bot } from 'lucide-react';
+import { ChatPage, AsistenPage, usePoll } from './Chat.jsx';
+import './chat.css';
 import Chart, { Bars } from './Chart.jsx';
 import { SetoranPage, UjianPage, LaporanPage, LaporanUjianPage, DataPage, UsersPage, LogPage, LoginPage, ActivationPage, InstitutionRegistrationPage, InstitutionsPage, Table, stars } from './Pages.jsx';
 import { friendlyErrorMessage } from './messages.js';
 
 const ROLE_LABEL = { developer: 'Super Admin', admin: 'Admin', ustadz: "Ustadz/ah" };
-const TITLE = { dash: 'Dashboard', setoran: 'Input Setoran', ujian: 'Input Ujian', laporan: 'Laporan Setoran', 'laporan-ujian': 'Laporan Ujian', users: 'Pengguna & Akses', data: 'Santri & Import', institutions: 'Lembaga', log: 'Log Sistem' };
+const TITLE = { dash: 'Dashboard', setoran: 'Input Setoran', ujian: 'Input Ujian', laporan: 'Laporan Setoran', 'laporan-ujian': 'Laporan Ujian', users: 'Pengguna & Akses', data: 'Santri & Import', institutions: 'Lembaga', log: 'Log Sistem', chat: 'Chat', asisten: 'Asisten Fitur' };
 const INFO = {
   new: ['Apa yang baru', ['Waktu setoran dicatat otomatis oleh sistem dan tidak bisa diubah', 'Laporan statistik: jumlah santri yang setor per hari dan rata-rata halaman per setoran', 'Laporan Setoran menyediakan pencarian dan riwayat per santri', "Admin dapat mengatur akses Ustadz/ah di Pengguna & Akses"]],
   guideU: ['Panduan aplikasi', ['Buka Input Setoran, lalu pilih santri bimbingan Anda', 'Pilih jenis setoran, juz, dan rentang halaman mulai-sampai', 'Untuk Ziyadah, aplikasi menyarankan halaman lanjutan dari setoran sebelumnya; halaman tetap bisa diubah', 'Simpan. Waktu tercatat otomatis', 'Catat tasmi\u2019 dan ujian di menu Ujian Hafalan']],
@@ -28,6 +30,8 @@ const localizeTeacherLabel = (info, teacherLabel) =>
 
 export default function App() {
   const institutionSlug = window.location.pathname.split('/').filter(Boolean)[0] || '';
+  const fragmentChatId = window.location.hash.startsWith('#chat=') ? window.location.hash.slice(6) : '';
+  const fragmentPage = window.location.hash.startsWith('#page=') ? window.location.hash.slice(6) : '';
   const [auth, setAuth] = useState(null); const [authLoading, setAuthLoading] = useState(true);
   const [loginNotice, setLoginNotice] = useState('');
   const [routeInstitution, setRouteInstitution] = useState(null);
@@ -43,7 +47,7 @@ export default function App() {
   const [registrationView, setRegistrationView] = useState(false);
   const [institution, setInstitution] = useState(null);
   const [theme, setTheme] = useState(() => localStorage.getItem('hafalanku-theme') === 'dark' ? 'dark' : 'light');
-  const role = auth?.profile?.role; const [page, setPage] = useState('dash'); const [side, setSide] = useState(false);
+  const role = auth?.profile?.role; const [page, setPage] = useState(fragmentPage === 'institutions' ? 'institutions' : 'setoran'); const [side, setSide] = useState(false);
   const [perluLogin, setPerluLogin] = useState(false);
   useEffect(() => { if (auth) setPerluLogin(false); }, [auth]);
   const teacherLabel = institution?.teacher_label || "Ustadz/ah";
@@ -233,7 +237,7 @@ export default function App() {
   const reload = useCallback(() => Promise.all([call('/api/santri'), call('/api/setoran'), call('/api/ujian'), role === 'ustadz' ? [] : call('/api/users')])
     .then(([a, b, c, d]) => { setBlocked(false); setSantri(a); setSetoran(b); setUjian(c); setUsers(d); })
     .catch((r) => { if (r && r.status === 403 && role === 'ustadz') { setBlocked(true); setSantri([]); setSetoran([]); setUjian([]); } }), [call, role]);
-  useEffect(() => { if (auth) { reload(); setPage('dash'); setSide(false); } }, [auth?.profile?.id, reload]);
+  useEffect(() => { if (auth) { reload(); setPage(fragmentChatId ? 'chat' : fragmentPage === 'institutions' ? 'institutions' : 'setoran'); setSide(false); } }, [auth?.profile?.id, reload]);
   useEffect(() => {
     if (!auth) return;
     call('/api/institutions')
@@ -246,6 +250,13 @@ export default function App() {
   const onInstitutionUpdated = (updated) => {
     if (updated.id === auth?.profile?.institution_id) setInstitution(updated);
   };
+
+  const [unread, setUnread] = useState(0);
+  const loadUnread = useCallback(async () => {
+    if (!auth) { setUnread(0); return; }
+    setUnread((await call('/api/chat/unread')).total);
+  }, [auth?.profile?.id, call]);
+  usePoll(loadUnread, 30000);
 
   // Optimistic UI: tampil dulu, kirim ke server (waktu setoran diisi server), batalkan jika gagal
   const add = (kind, setter, list) => async (row) => {
@@ -328,8 +339,6 @@ export default function App() {
     return <div className="login-shell"><p className="mu">Memeriksa akses untuk lembaga ini…</p></div>;
   }
   if (authLoading) return <div className="login-shell"><p className="mu">Memeriksa sesi…</p></div>;
-  if (!auth && !perluLogin && !activationToken && !registrationView && !institutionSlug)
-    return <main className="page"><Ibadah onLogin={() => setPerluLogin(true)} /></main>;
   if (!auth) return <>
     {perluLogin && <button type="button" className="gb sm" onClick={() => setPerluLogin(false)}>‹ Beranda</button>}
     {activationToken
@@ -351,7 +360,7 @@ export default function App() {
       <aside className={`side ${side ? 'open' : ''}`}>
         <div className="sb"><span className="lg"><BookOpen size={18} /></span><b>{institution?.dashboard_name || 'HafalanKu'}</b></div>
         <nav>{groups(role).map(([g, items]) => <div className="grp" key={g}><small>{g}</small>
-          {items.map(([k, I]) => <button key={k} className={`ni ${page === k ? 'on' : ''}`} onClick={() => go(k)}><I size={18} />{TITLE[k]}</button>)}</div>)}
+          {items.map(([k, I]) => <button key={k} className={`ni ${page === k ? 'on' : ''}`} onClick={() => go(k)}><I size={18} />{TITLE[k]}{k === 'chat' && unread > 0 && <i className="badge">{unread}</i>}</button>)}</div>)}
           <button type="button" className="ni install-app-nav" onClick={installApp}><Download size={18} />Pasang aplikasi (PWA)</button>
         </nav>
         <div className="prof">
@@ -407,8 +416,18 @@ export default function App() {
             {page === 'data' && <DataPage santri={santri} mustami={users} call={call} reload={reload} teacherLabel={teacherLabel} />}
             {page === 'institutions' && <InstitutionsPage role={role} institutionId={auth.profile.institution_id} call={call} reload={reload} onInstitutionUpdated={onInstitutionUpdated} />}
             {page === 'log' && <LogPage call={call} />}
+            {page === 'chat' && <ChatPage call={call} me={auth.profile.id} onRead={loadUnread} initialPeerId={fragmentChatId} />}
+            {page === 'asisten' && <AsistenPage call={call} />}
           </>}
         </main>
+      </div>
+      <div className="corner-tools" aria-label="Bantuan cepat">
+        <button type="button" className={`corner-tool ${page === 'chat' ? 'on' : ''}`} onClick={() => go(page === 'chat' ? 'setoran' : 'chat')} title="Chat">
+          <MessageCircle size={21} /><span>Chat</span>{unread > 0 && <i className="badge">{unread}</i>}
+        </button>
+        <button type="button" className={`corner-tool ${page === 'asisten' ? 'on' : ''}`} onClick={() => go(page === 'asisten' ? 'setoran' : 'asisten')} title="Asisten AI">
+          <Bot size={21} /><span>AI</span>
+        </button>
       </div>
       {info && <div className="ov" onClick={() => setInfo(null)}><div className="card pad modal" onClick={(e) => e.stopPropagation()}><h2>{info[0]}</h2><ul className="ul">{info[1].map((t) => <li key={t}>{t}</li>)}</ul><button className="gb pri" onClick={() => setInfo(null)}>Mengerti</button></div></div>}
       {installDialog}

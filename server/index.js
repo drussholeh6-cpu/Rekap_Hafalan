@@ -5,6 +5,7 @@ import { fileURLToPath } from 'url';
 import { randomUUID } from 'node:crypto';
 import dotenv from 'dotenv';
 import { handle } from './core.js';
+import { chatRoute, assistantRoute, sendResendEmail } from './chat.js';
 import {
   activateInvitedAdmin,
   authenticateAccessToken,
@@ -37,7 +38,7 @@ import {
   supabaseRequest,
 } from './persistence.js';
 const app = express();
-app.use(cors(), express.json());
+app.use(cors(), express.json({ limit: '3mb' }));
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.join(__dirname, '../.env') });
 
@@ -139,6 +140,11 @@ app.post('/api/institutions/register', async (req, res) => {
         applicant_phone: applicantPhone || null,
         status: 'pending',
       }),
+    });
+    await sendResendEmail(process.env, {
+      to: process.env.ADMIN_NOTIFICATION_EMAIL,
+      subject: 'Pendaftaran lembaga baru',
+      text: `Ada pendaftaran lembaga baru: ${institutionName}\nPendaftar: ${applicantName} (${applicantEmail})\n\nBuka website: ${process.env.APP_URL || 'https://smart-tahfidz.web.id'}`,
     });
     return res.status(201).json({
       id: data?.[0]?.id,
@@ -901,5 +907,22 @@ app.post('/api/ujian', async (req, res) => {
   }
 });
 
+const chatRest = async (env, resource, options = {}) => (await supabaseRequest(resource, {
+  method: options.method || 'GET',
+  headers: options.headers,
+  ...(options.body ? { body: JSON.stringify(options.body) } : {}),
+})).data;
+app.use('/api', async (req, res, next) => {
+  const full = `/api${req.path}`;
+  try {
+    let result;
+    if (full.startsWith('/api/chat/')) result = await chatRoute(req.method, full, req.body, req.auth, process.env, chatRest);
+    else if (req.method === 'POST' && full === '/api/assistant') result = await assistantRoute(req.body, req.auth, process.env);
+    else return next();
+    return res.status(result.status).json(result.body);
+  } catch (error) {
+    return res.status(error.status || 502).json({ error: error.message || 'Terjadi kesalahan pada backend.' });
+  }
+});
 app.use('/api', (q, r) => { const o = handle(q.method, q.path, q.body, q.auth); r.status(o.status).json(o.body); });
 app.listen(process.env.PORT || 4000, () => console.log('API siap di :4000'));

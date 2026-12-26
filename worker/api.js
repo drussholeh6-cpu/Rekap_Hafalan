@@ -1,4 +1,5 @@
 import { sheetsRoute, sheetsCallback, syncDue } from './sheets.js';
+import { chatRoute, assistantRoute, sendResendEmail } from '../server/chat.js';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json; charset=utf-8' };
 
@@ -46,6 +47,14 @@ export async function handleApi(request, env, url) {
 
     if (path === '/api/sheets' || path.startsWith('/api/sheets/')) {
       return await sheetsRoute(method, path, auth, env, rest);
+    }
+    if (path.startsWith('/api/chat/')) {
+      const result = await chatRoute(method, path, body, auth, env, rest);
+      return json(result.body, result.status);
+    }
+    if (method === 'POST' && path === '/api/assistant') {
+      const result = await assistantRoute(body, auth, env);
+      return json(result.body, result.status);
     }
     if (method === 'GET' && path === '/api/auth/me') {
       return json({ profile: publicProfile(auth) });
@@ -432,6 +441,11 @@ async function registerInstitution(body, env) {
       applicant_phone: applicantPhone || null,
       status: 'pending',
     },
+  });
+  await sendResendEmail(env, {
+    to: env.ADMIN_NOTIFICATION_EMAIL,
+    subject: 'Pendaftaran lembaga baru',
+    text: `Ada pendaftaran lembaga baru: ${institutionName}\nPendaftar: ${applicantName} (${applicantEmail})\n\nBuka website: ${env.APP_URL || 'https://smart-tahfidz.web.id'}`,
   });
   return json({ id: data?.[0]?.id, status: 'pending', message: 'Pendaftaran diterima dan menunggu persetujuan.' }, 201);
 }

@@ -1,0 +1,527 @@
+diff --git a/README.md b/README.md
+index 30a9973..3c6a9ee 100644
+--- a/README.md
++++ b/README.md
+@@ -48,6 +48,12 @@ Data santri, setoran, ujian, akun, dan lembaga tersimpan di Supabase; data conto
+ 
+ File `.env` diabaikan Git.
+ 
++## Chat internal dan Asisten Fitur
++1. Di Supabase SQL Editor, jalankan `supabase/chat.sql`.
++2. Buat API key Gemini di Google AI Studio, lalu simpan sebagai secret: `npx wrangler secret put GEMINI_API_KEY` (lokal: isi di `.env`; Vercel: Environment Variables). Jangan menaruhnya di kode atau variabel `VITE_*`.
++3. Model default `gemini-3.5-flash-lite`; bisa diganti lewat variabel `GEMINI_MODEL`.
++4. Deploy: `npm run deploy:cloudflare`.
++
+ ## Pendaftaran dan aktivasi lembaga
+ - Jalankan `supabase/schema.sql` untuk membuat tabel lembaga/pendaftaran, mengisi `institution_id` pada data lama, dan menerapkan kebijakan pemisahan data.
+ - Isi `PUBLIC_APP_URL` dengan URL aplikasi yang benar-benar digunakan, misalnya `http://localhost:5173` untuk lokal atau URL Vercel untuk produksi. URL ini dipakai sebagai tujuan tautan aktivasi; jangan mengandalkan host dari permintaan pengguna.
+diff --git a/client/src/App.jsx b/client/src/App.jsx
+index 1ad9f4e..045cef9 100644
+--- a/client/src/App.jsx
++++ b/client/src/App.jsx
+@@ -1,19 +1,21 @@
+ import Ibadah from './Beranda.jsx';
+ import { useEffect, useMemo, useState, useCallback } from 'react';
+-import { BookOpen, LayoutDashboard, PenLine, GraduationCap, Users, UserCheck, Layers, Database, ScrollText, FileText, LogOut, Menu, Check, Sparkles, Sun, Moon, Download, X } from 'lucide-react';
++import { BookOpen, LayoutDashboard, PenLine, GraduationCap, Users, UserCheck, Layers, Database, ScrollText, FileText, LogOut, Menu, Check, Sparkles, Sun, Moon, Download, X, MessageCircle, Bot } from 'lucide-react';
++import { ChatPage, AsistenPage, usePoll } from './Chat.jsx';
++import './chat.css';
+ import Chart, { Bars } from './Chart.jsx';
+ import { SetoranPage, UjianPage, LaporanPage, LaporanUjianPage, DataPage, UsersPage, LogPage, LoginPage, ActivationPage, InstitutionRegistrationPage, InstitutionsPage, Table, stars } from './Pages.jsx';
+ import { friendlyErrorMessage } from './messages.js';
+ 
+ const ROLE_LABEL = { developer: 'Super Admin', admin: 'Admin', ustadz: "Ustadz/ah" };
+-const TITLE = { dash: 'Dashboard', setoran: 'Input Setoran', ujian: 'Input Ujian', laporan: 'Laporan Setoran', 'laporan-ujian': 'Laporan Ujian', users: 'Pengguna & Akses', data: 'Santri & Import', institutions: 'Lembaga', log: 'Log Sistem' };
++const TITLE = { dash: 'Dashboard', setoran: 'Input Setoran', ujian: 'Input Ujian', laporan: 'Laporan Setoran', 'laporan-ujian': 'Laporan Ujian', users: 'Pengguna & Akses', data: 'Santri & Import', institutions: 'Lembaga', log: 'Log Sistem', chat: 'Chat', asisten: 'Asisten Fitur' };
+ const INFO = {
+   new: ['Apa yang baru', ['Waktu setoran dicatat otomatis oleh sistem dan tidak bisa diubah', 'Laporan statistik: jumlah santri yang setor per hari dan rata-rata halaman per setoran', 'Laporan Setoran menyediakan pencarian dan riwayat per santri', "Admin dapat mengatur akses Ustadz/ah di Pengguna & Akses"]],
+   guideU: ['Panduan aplikasi', ['Buka Input Setoran, lalu pilih santri bimbingan Anda', 'Pilih jenis setoran, juz, dan rentang halaman mulai-sampai', 'Untuk Ziyadah, aplikasi menyarankan halaman lanjutan dari setoran sebelumnya; halaman tetap bisa diubah', 'Simpan. Waktu tercatat otomatis', 'Catat tasmi\u2019 dan ujian di menu Ujian Hafalan']],
+   guideA: ['Panduan aplikasi', ["Tambah atau impor Ustadz/ah di Pengguna & Akses", "Impor santri dari template Excel di Santri & Import, lalu tinjau pratinjau sebelum menyimpan", 'Pantau laporan harian di Dashboard']],
+ };
+ const groups = (role) => [
+-  ['Utama', [['dash', LayoutDashboard]]], ['Hafalan', [['setoran', PenLine], ['ujian', GraduationCap], ['laporan', FileText], ['laporan-ujian', GraduationCap]]],
++  ['Utama', [['dash', LayoutDashboard], ['chat', MessageCircle], ['asisten', Bot]]], ['Hafalan', [['setoran', PenLine], ['ujian', GraduationCap], ['laporan', FileText], ['laporan-ujian', GraduationCap]]],
+   ...(role !== 'ustadz' && role !== 'santri' ? [['Pengelolaan', [['users', Users], ['data', Database], ['institutions', Users]]]] : []),
+   ...(role === 'developer' ? [['Sistem', [['log', ScrollText]]]] : []),
+ ];
+@@ -247,6 +249,13 @@ export default function App() {
+     if (updated.id === auth?.profile?.institution_id) setInstitution(updated);
+   };
+ 
++  const [unread, setUnread] = useState(0);
++  const loadUnread = useCallback(async () => {
++    if (!auth) { setUnread(0); return; }
++    setUnread((await call('/api/chat/unread')).total);
++  }, [auth?.profile?.id, call]);
++  usePoll(loadUnread, 30000);
++
+   // Optimistic UI: tampil dulu, kirim ke server (waktu setoran diisi server), batalkan jika gagal
+   const add = (kind, setter, list) => async (row) => {
+     const tmp = { ...row, t: row.t || new Date().toISOString(), id: 'tmp' + Date.now(), nama: santri.find((s) => s.id === row.s)?.n };
+@@ -351,7 +360,7 @@ export default function App() {
+       <aside className={`side ${side ? 'open' : ''}`}>
+         <div className="sb"><span className="lg"><BookOpen size={18} /></span><b>{institution?.dashboard_name || 'HafalanKu'}</b></div>
+         <nav>{groups(role).map(([g, items]) => <div className="grp" key={g}><small>{g}</small>
+-          {items.map(([k, I]) => <button key={k} className={`ni ${page === k ? 'on' : ''}`} onClick={() => go(k)}><I size={18} />{TITLE[k]}</button>)}</div>)}
++          {items.map(([k, I]) => <button key={k} className={`ni ${page === k ? 'on' : ''}`} onClick={() => go(k)}><I size={18} />{TITLE[k]}{k === 'chat' && unread > 0 && <i className="badge">{unread}</i>}</button>)}</div>)}
+           <button type="button" className="ni install-app-nav" onClick={installApp}><Download size={18} />Pasang aplikasi (PWA)</button>
+         </nav>
+         <div className="prof">
+@@ -407,6 +416,8 @@ export default function App() {
+             {page === 'data' && <DataPage santri={santri} mustami={users} call={call} reload={reload} teacherLabel={teacherLabel} />}
+             {page === 'institutions' && <InstitutionsPage role={role} institutionId={auth.profile.institution_id} call={call} reload={reload} onInstitutionUpdated={onInstitutionUpdated} />}
+             {page === 'log' && <LogPage call={call} />}
++            {page === 'chat' && <ChatPage call={call} me={auth.profile.id} onRead={loadUnread} />}
++            {page === 'asisten' && <AsistenPage call={call} />}
+           </>}
+         </main>
+       </div>
+diff --git a/client/src/Chat.jsx b/client/src/Chat.jsx
+new file mode 100644
+index 0000000..3d9c845
+--- /dev/null
++++ b/client/src/Chat.jsx
+@@ -0,0 +1,122 @@
++import { useCallback, useEffect, useRef, useState } from 'react';
++
++const ROLE = { developer: 'Super Admin', admin: 'Admin', ustadz: 'Ustadz/ah' };
++const jam = (t) => new Date(t).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' });
++
++// Ulangi tiap `ms`, hanya saat tab terlihat, tanpa menumpuk permintaan.
++export function usePoll(fn, ms) {
++  useEffect(() => {
++    let stop = false; let timer;
++    const tick = async () => {
++      if (!document.hidden) await fn().catch(() => {});
++      if (!stop) timer = setTimeout(tick, ms);
++    };
++    tick();
++    return () => { stop = true; clearTimeout(timer); };
++  }, [fn, ms]);
++}
++
++export function ChatPage({ call, me, onRead }) {
++  const [contacts, setContacts] = useState(null); const [error, setError] = useState('');
++  const [peer, setPeer] = useState(null); const [thread, setThread] = useState({ id: null, rows: [] });
++  const [text, setText] = useState(''); const [sending, setSending] = useState(false);
++  const end = useRef(null); const current = useRef(null);
++  current.current = peer?.id || null;
++
++  const loadContacts = useCallback(async () => {
++    try { setContacts(await call('/api/chat/contacts')); setError(''); }
++    catch (e) { setError(e.message); }
++  }, [call]);
++  const loadThread = useCallback(async () => {
++    if (!peer) return;
++    const rows = await call(`/api/chat/messages/${peer.id}`);
++    if (current.current !== peer.id) return;
++    setThread({ id: peer.id, rows });
++    onRead?.();
++  }, [call, peer, onRead]);
++  usePoll(loadContacts, 15000);
++  usePoll(loadThread, 5000);
++
++  const rows = thread.id === peer?.id ? thread.rows : [];
++  const lastId = rows.at(-1)?.id;
++  useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }); }, [lastId]);
++
++  const send = async (event) => {
++    event.preventDefault();
++    const body = text.trim();
++    if (!body || sending) return;
++    setSending(true);
++    try {
++      await call(`/api/chat/messages/${peer.id}`, { method: 'POST', body: JSON.stringify({ body }) });
++      setText('');
++      await loadThread();
++    } catch (e) { window.toast(e.message); }
++    setSending(false);
++  };
++  const open = (contact) => {
++    setPeer(contact); setText('');
++    setContacts((list) => list.map((c) => (c.id === contact.id ? { ...c, unread: 0 } : c)));
++  };
++
++  return <div className={`chat ${peer ? 'buka' : ''}`}>
++    <section className="card pad chat-list">
++      <h2>Kontak</h2>
++      {error && <p className="mu">{error}</p>}
++      {!contacts && !error && <p className="mu">Memuat…</p>}
++      {contacts?.length === 0 && <p className="mu">Belum ada kontak.</p>}
++      {contacts?.map((c) => <button type="button" key={c.id} className={`chat-contact ${peer?.id === c.id ? 'on' : ''}`} onClick={() => open(c)}>
++        <span><b>{c.nama}</b><small>{ROLE[c.role]}</small></span>
++        {c.unread > 0 && peer?.id !== c.id && <i className="badge">{c.unread}</i>}
++      </button>)}
++    </section>
++    <section className="card pad chat-thread">
++      {!peer ? <p className="mu">Pilih kontak untuk mulai chat.</p> : <>
++        <div className="chat-head"><button type="button" className="gb sm chat-back" onClick={() => setPeer(null)}>‹ Kontak</button><h2>{peer.nama}</h2></div>
++        <div className="chat-msgs">
++          {rows.map((m) => <div key={m.id} className={`bubble ${m.sender_id === me ? 'saya' : ''}`}>
++            {m.body}<small>{jam(m.created_at)}{m.sender_id === me && m.read_at ? ' · dibaca' : ''}</small>
++          </div>)}
++          <div ref={end} />
++        </div>
++        <form className="chat-form" onSubmit={send}>
++          <input value={text} onChange={(e) => setText(e.target.value)} maxLength={2000} placeholder="Tulis pesan…" aria-label="Tulis pesan" />
++          <button type="submit" className="gb pri" disabled={sending || !text.trim()}>Kirim</button>
++        </form>
++      </>}
++    </section>
++  </div>;
++}
++
++export function AsistenPage({ call }) {
++  const [messages, setMessages] = useState([]); const [text, setText] = useState(''); const [busy, setBusy] = useState(false);
++  const end = useRef(null);
++  useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }); }, [messages, busy]);
++
++  const ask = async (question) => {
++    const q = question.trim();
++    if (!q || busy) return;
++    const history = messages.filter((m) => !m.error);
++    setMessages([...history, { role: 'user', text: q }]); setText(''); setBusy(true);
++    try {
++      const reply = await call('/api/assistant', { method: 'POST', body: JSON.stringify({ messages: [...history, { role: 'user', text: q }] }) });
++      setMessages([...history, { role: 'user', text: q }, { role: 'model', text: reply.text.slice(0, 2000) }]);
++    } catch (e) {
++      setMessages(history); setText(q); window.toast(e.message);
++    }
++    setBusy(false);
++  };
++
++  return <section className="card pad chat-thread asisten">
++    <p className="mu">Tanyakan cara memakai fitur aplikasi. Jawaban dibuat AI (Google Gemini) dan bisa keliru. Jangan tulis nama santri, password, atau data pribadi.</p>
++    <div className="chat-msgs">
++      {!messages.length && <div className="saran">{['Bagaimana cara input setoran?', 'Bagaimana cara input ujian?', 'Fitur apa saja yang ada?'].map((s) => <button type="button" className="gb sm" key={s} onClick={() => ask(s)}>{s}</button>)}</div>}
++      {messages.map((m, i) => <div key={i} className={`bubble ${m.role === 'user' ? 'saya' : ''}`}>{m.text}</div>)}
++      {busy && <div className="bubble">Sedang menjawab…</div>}
++      <div ref={end} />
++    </div>
++    <form className="chat-form" onSubmit={(e) => { e.preventDefault(); ask(text); }}>
++      <input value={text} onChange={(e) => setText(e.target.value)} maxLength={500} placeholder="Tanya tentang fitur…" aria-label="Pertanyaan" />
++      <button type="submit" className="gb pri" disabled={busy || !text.trim()}>Kirim</button>
++    </form>
++  </section>;
++}
+diff --git a/client/src/chat.css b/client/src/chat.css
+new file mode 100644
+index 0000000..84d1296
+--- /dev/null
++++ b/client/src/chat.css
+@@ -0,0 +1,25 @@
++.chat{display:grid;grid-template-columns:260px 1fr;gap:14px;align-items:start}
++.chat-list{display:flex;flex-direction:column;gap:6px;max-height:70vh;overflow-y:auto}
++.chat-contact{display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;padding:9px 12px;border-radius:12px}
++.chat-contact span{display:flex;flex-direction:column;min-width:0}
++.chat-contact:hover,.chat-contact.on{background:var(--in)}
++.badge{font-style:normal;font-size:11px;font-weight:700;color:#fff;background:var(--g);border-radius:999px;min-width:20px;padding:0 6px;text-align:center}
++.ni .badge{margin-left:auto}
++.chat-head{display:flex;align-items:center;gap:10px}
++.chat-head .chat-back{display:none}
++.chat-thread{display:flex;flex-direction:column;gap:10px;min-width:0}
++.chat-msgs{display:flex;flex-direction:column;gap:8px;height:52vh;overflow-y:auto;padding:4px}
++.bubble{align-self:flex-start;max-width:80%;padding:8px 12px;border-radius:14px;background:var(--in);border:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere}
++.bubble.saya{align-self:flex-end;background:rgba(16,185,129,.2)}
++.bubble small{display:block;text-align:right}
++.chat-form{display:flex;gap:8px}
++.chat-form input{flex:1;min-width:0}
++.saran{display:flex;flex-wrap:wrap;gap:8px}
++.saran .gb{white-space:normal}
++@media(max-width:760px){
++  .chat{grid-template-columns:1fr}
++  .chat .chat-thread{display:none}
++  .chat.buka .chat-thread{display:flex}
++  .chat.buka .chat-list{display:none}
++  .chat-head .chat-back{display:inline-flex}
++}
+diff --git a/client/src/styles.css b/client/src/styles.css
+index 455dacc..0bf02bb 100644
+--- a/client/src/styles.css
++++ b/client/src/styles.css
+@@ -16,7 +16,7 @@ button,input,select,textarea{font:inherit;color:var(--tx)}button{border:0;cursor
+ .app{position:relative;z-index:1}
+ .side{position:fixed;inset:0 auto 0 0;width:264px;z-index:40;display:flex;flex-direction:column;gap:4px;padding:calc(env(safe-area-inset-top,0px) + 10px) 12px 10px;background:var(--gl);-webkit-backdrop-filter:blur(24px) saturate(160%);backdrop-filter:blur(24px) saturate(160%);border-right:1px solid var(--gbd);overflow:hidden}
+ .sb{display:flex;align-items:center;gap:9px;font-size:16px;padding:0 6px 8px}.lg{width:32px;height:32px;border-radius:10px;background:linear-gradient(180deg,#34d399,#059669);color:#fff;display:grid;place-items:center;box-shadow:inset 0 1px 1px rgba(255,255,255,.6)}
+-nav{flex:1;min-height:0;overflow:hidden}.grp{display:flex;flex-direction:column;gap:1px;margin-bottom:7px}.grp small{padding:0 10px 2px;font-size:11px;font-weight:600}
++nav{flex:1;min-height:0;overflow-y:auto}.grp{display:flex;flex-direction:column;gap:1px;margin-bottom:7px}.grp small{padding:0 10px 2px;font-size:11px;font-weight:600}
+ .ni{display:flex;gap:10px;align-items:center;padding:6px 10px;border-radius:12px;text-align:left;font-weight:500;font-size:14px;line-height:18px;color:var(--tx)}.ni:hover{background:var(--in)}
+ .ni.on{background:linear-gradient(180deg,var(--b1),var(--b2));border:1px solid var(--gbd);box-shadow:inset 0 1px 1px var(--hl),0 6px 14px rgba(40,70,80,.1);color:var(--g);font-weight:600;padding:8px 11px}
+ .prof{border-top:1px solid var(--line);padding-top:7px;display:flex;flex-direction:column;gap:5px}.pr1{display:flex;gap:8px;align-items:center;font-size:13px}.pr1 div{display:flex;flex-direction:column;line-height:1.15}
+diff --git a/server/chat.js b/server/chat.js
+new file mode 100644
+index 0000000..e56696e
+--- /dev/null
++++ b/server/chat.js
+@@ -0,0 +1,142 @@
++// Chat internal + asisten fitur. Dipakai Worker Cloudflare dan server Express.
++// rest(env, resource, options) mengakses Supabase dengan service role.
++
++const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
++const out = (body, status = 200) => ({ body, status });
++
++// Super Admin <-> Admin (lintas lembaga), Admin <-> Ustadz/ah (satu lembaga).
++export function canChat(a, b) {
++  if (!a || !b || a.id === b.id || a.aktif === false || b.aktif === false) return false;
++  const pair = [a.role, b.role].sort().join('+');
++  if (pair === 'admin+developer') return true;
++  return pair === 'admin+ustadz' && a.institution_id === b.institution_id;
++}
++
++async function contacts(me, env, rest) {
++  const filters = {
++    developer: { role: 'eq.admin' },
++    admin: { or: `(role.eq.developer,and(role.eq.ustadz,institution_id.eq.${me.institution_id}))` },
++    ustadz: { role: 'eq.admin', institution_id: `eq.${me.institution_id}` },
++  }[me.role];
++  if (!filters) return [];
++  const params = new URLSearchParams({
++    select: 'id,nama,role,aktif,institution_id', aktif: 'eq.true', order: 'nama.asc', ...filters,
++  });
++  const rows = await rest(env, `profiles?${params}`) || [];
++  return rows.filter((row) => canChat(me, row));
++}
++
++async function unreadRows(me, env, rest) {
++  const params = new URLSearchParams({
++    select: 'sender_id', recipient_id: `eq.${me.id}`, read_at: 'is.null', limit: '1000',
++  });
++  return await rest(env, `chat_messages?${params}`) || [];
++}
++
++export async function chatRoute(method, path, body, me, env, rest) {
++  if (method === 'GET' && path === '/api/chat/contacts') {
++    const [list, unread] = await Promise.all([contacts(me, env, rest), unreadRows(me, env, rest)]);
++    const count = {};
++    for (const row of unread) count[row.sender_id] = (count[row.sender_id] || 0) + 1;
++    return out(list
++      .map(({ id, nama, role }) => ({ id, nama, role, unread: count[id] || 0 }))
++      .sort((a, b) => b.unread - a.unread));
++  }
++
++  if (method === 'GET' && path === '/api/chat/unread') {
++    const [list, unread] = await Promise.all([contacts(me, env, rest), unreadRows(me, env, rest)]);
++    const allowed = new Set(list.map((item) => item.id));
++    return out({ total: unread.filter((row) => allowed.has(row.sender_id)).length });
++  }
++
++  const match = path.match(/^\/api\/chat\/messages\/([^/]+)$/);
++  if (match && (method === 'GET' || method === 'POST')) {
++    const otherId = match[1];
++    if (!UUID.test(otherId)) return out({ error: 'Kontak tidak valid.' }, 400);
++    const other = (await contacts(me, env, rest)).find((item) => item.id === otherId);
++    if (!other) return out({ error: 'Anda tidak bisa mengirim pesan ke pengguna ini.' }, 403);
++
++    if (method === 'POST') {
++      const text = typeof body?.body === 'string' ? body.body.trim() : '';
++      if (!text || text.length > 2000) return out({ error: 'Pesan harus 1-2000 karakter.' }, 400);
++      const data = await rest(env, 'chat_messages', {
++        method: 'POST',
++        headers: { Prefer: 'return=representation' },
++        body: { sender_id: me.id, recipient_id: otherId, body: text },
++      });
++      return out(data[0], 201);
++    }
++
++    const params = new URLSearchParams({
++      select: 'id,sender_id,body,created_at,read_at',
++      or: `(and(sender_id.eq.${me.id},recipient_id.eq.${otherId}),and(sender_id.eq.${otherId},recipient_id.eq.${me.id}))`,
++      order: 'id.desc',
++      limit: '100',
++    });
++    const rows = await rest(env, `chat_messages?${params}`) || [];
++    // Tandai terbaca hanya sampai pesan terakhir yang benar-benar diambil.
++    const newest = rows.find((row) => row.sender_id === otherId && !row.read_at);
++    if (newest) {
++      const mark = new URLSearchParams({
++        sender_id: `eq.${otherId}`, recipient_id: `eq.${me.id}`, read_at: 'is.null', id: `lte.${newest.id}`,
++      });
++      await rest(env, `chat_messages?${mark}`, { method: 'PATCH', body: { read_at: new Date().toISOString() } });
++    }
++    return out(rows.reverse());
++  }
++
++  return out({ error: 'Endpoint API tidak ditemukan.' }, 404);
++}
++
++const PANDUAN = `Kamu asisten bantuan aplikasi HafalanKu (rekap setoran dan ujian hafalan Al-Qur'an).
++Jawab dalam bahasa Indonesia yang sederhana dan singkat, tanpa format markdown.
++Hanya jelaskan cara memakai fitur di bawah. Kamu tidak bisa melihat atau mengubah data.
++Jika tidak ada di panduan, katakan belum tahu dan sarankan bertanya ke admin. Jangan mengarang fitur.
++
++Fitur untuk semua peran:
++- Dashboard: ringkasan setoran dan grafik.
++- Input Setoran: pilih santri, jenis Ziyadah atau Murajaah, juz, halaman mulai-sampai, lalu simpan. Riwayat bisa diedit atau dihapus.
++- Input Ujian: isi identitas ujian (Tasmi', Ujian Kenaikan Juz, Ujian Akhir), nilai tiap kriteria, status Lulus atau Mengulang.
++- Laporan Setoran dan Laporan Ujian: rekap per periode; laporan setoran bisa diekspor ke Excel.
++- Chat: Super Admin dengan Admin, dan Admin dengan Ustadz/ah.
++- Beranda ibadah: mushaf, waktu salat, arah kiblat, target bacaan pribadi.
++- Pasang aplikasi (PWA) dan mode terang/gelap.
++
++Khusus Admin dan Super Admin:
++- Pengguna & Akses: tambah atau impor akun Ustadz/ah dari Excel, aktifkan atau nonaktifkan akses.
++- Santri & Import: tambah santri, impor dari template Excel, tentukan Ustadz/ah pembimbing.
++- Lembaga: pengaturan lembaga. Super Admin meninjau pendaftaran lembaga.
++Khusus Super Admin: Log Sistem.
++Ustadz/ah hanya melihat santri bimbingannya.`;
++
++const hits = new Map(); // pembatas sederhana per pengguna, per instance server
++
++export async function assistantRoute(body, me, env, fetcher = fetch) {
++  if (!env.GEMINI_API_KEY) return out({ error: 'Asisten belum diaktifkan. Admin perlu mengisi GEMINI_API_KEY.' }, 503);
++  const messages = Array.isArray(body?.messages) ? body.messages.slice(-8) : [];
++  const valid = messages.length && messages.at(-1)?.role === 'user' && messages.every((m) =>
++    ['user', 'model'].includes(m?.role) && typeof m.text === 'string' && m.text.trim() && m.text.length <= 2000);
++  if (!valid) return out({ error: 'Pertanyaan tidak valid.' }, 400);
++
++  const now = Date.now();
++  const recent = (hits.get(me.id) || []).filter((t) => now - t < 60_000);
++  if (recent.length >= 8) return out({ error: 'Terlalu banyak pertanyaan. Coba lagi sebentar lagi.' }, 429);
++  hits.set(me.id, [...recent, now]);
++
++  const model = env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
++  const response = await fetcher(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
++    method: 'POST',
++    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
++    body: JSON.stringify({
++      systemInstruction: { parts: [{ text: `${PANDUAN}\nPeran penanya: ${me.role}.` }] },
++      contents: messages.map((m) => ({ role: m.role, parts: [{ text: m.text }] })),
++    }),
++  });
++  const data = await response.json().catch(() => ({}));
++  if (!response.ok) {
++    console.error('Gemini error', response.status, data?.error?.message);
++    return out({ error: response.status === 429 ? 'Kuota asisten sedang habis. Coba lagi nanti.' : 'Asisten belum bisa menjawab.' }, 502);
++  }
++  const text = (data.candidates?.[0]?.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || '').join('').trim();
++  return text ? out({ text }) : out({ error: 'Asisten tidak memberi jawaban. Coba ubah pertanyaannya.' }, 502);
++}
+diff --git a/server/chat.test.js b/server/chat.test.js
+new file mode 100644
+index 0000000..c50e8d0
+--- /dev/null
++++ b/server/chat.test.js
+@@ -0,0 +1,41 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { canChat, chatRoute, assistantRoute } from './chat.js';
++
++const id = (n) => `00000000-0000-4000-8000-00000000000${n}`;
++const u = (n, role, institution_id) => ({ id: id(n), nama: role + n, role, institution_id, aktif: true });
++const dev = u(1, 'developer', 'A'); const adminA = u(2, 'admin', 'A'); const adminB = u(3, 'admin', 'B');
++const ustA = u(4, 'ustadz', 'A'); const ustB = u(5, 'ustadz', 'B');
++
++test('pasangan yang boleh chat', () => {
++  assert.ok(canChat(dev, adminB));
++  assert.ok(canChat(adminA, ustA));
++  for (const [a, b] of [[dev, ustA], [adminA, adminB], [adminA, ustB], [ustA, ustB], [adminA, adminA], [adminA, { ...ustA, aktif: false }]]) {
++    assert.equal(canChat(a, b), false, `${a.nama} - ${b.nama}`);
++  }
++});
++
++test('tidak bisa membaca atau mengirim ke lembaga lain', async () => {
++  const rest = async (env, resource) => {
++    assert.ok(resource.startsWith('profiles?'), 'pesan tidak boleh diakses');
++    return [dev, adminA, adminB, ustA, ustB]; // simulasi filter database yang bocor
++  };
++  for (const method of ['GET', 'POST']) {
++    const result = await chatRoute(method, `/api/chat/messages/${ustB.id}`, { body: 'halo' }, adminA, {}, rest);
++    assert.equal(result.status, 403);
++  }
++});
++
++test('pengirim selalu pengguna yang login', async () => {
++  const rest = async (env, resource, options) => (resource.startsWith('profiles?') ? [ustA] : [options.body]);
++  const result = await chatRoute('POST', `/api/chat/messages/${ustA.id}`, { body: ' halo ', sender_id: dev.id }, adminA, {}, rest);
++  assert.equal(result.status, 201);
++  assert.deepEqual(result.body, { sender_id: adminA.id, recipient_id: ustA.id, body: 'halo' });
++});
++
++test('asisten: tanpa kunci, dan jawaban normal', async () => {
++  const q = { messages: [{ role: 'user', text: 'cara setoran?' }] };
++  assert.equal((await assistantRoute(q, adminA, {})).status, 503);
++  const fake = async () => ({ ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: 'Buka Input Setoran.' }] } }] }) });
++  assert.equal((await assistantRoute(q, adminA, { GEMINI_API_KEY: 'x' }, fake)).body.text, 'Buka Input Setoran.');
++});
+diff --git a/server/index.js b/server/index.js
+index 1f0d9c1..3b3604a 100644
+--- a/server/index.js
++++ b/server/index.js
+@@ -5,6 +5,7 @@ import { fileURLToPath } from 'url';
+ import { randomUUID } from 'node:crypto';
+ import dotenv from 'dotenv';
+ import { handle } from './core.js';
++import { chatRoute, assistantRoute } from './chat.js';
+ import {
+   activateInvitedAdmin,
+   authenticateAccessToken,
+@@ -901,5 +902,22 @@ app.post('/api/ujian', async (req, res) => {
+   }
+ });
+ 
++const chatRest = async (env, resource, options = {}) => (await supabaseRequest(resource, {
++  method: options.method || 'GET',
++  headers: options.headers,
++  ...(options.body ? { body: JSON.stringify(options.body) } : {}),
++})).data;
++app.use('/api', async (req, res, next) => {
++  const full = `/api${req.path}`;
++  try {
++    let result;
++    if (full.startsWith('/api/chat/')) result = await chatRoute(req.method, full, req.body, req.auth, process.env, chatRest);
++    else if (req.method === 'POST' && full === '/api/assistant') result = await assistantRoute(req.body, req.auth, process.env);
++    else return next();
++    return res.status(result.status).json(result.body);
++  } catch (error) {
++    return res.status(error.status || 502).json({ error: error.message || 'Terjadi kesalahan pada backend.' });
++  }
++});
+ app.use('/api', (q, r) => { const o = handle(q.method, q.path, q.body, q.auth); r.status(o.status).json(o.body); });
+ app.listen(process.env.PORT || 4000, () => console.log('API siap di :4000'));
+diff --git a/supabase/chat.sql b/supabase/chat.sql
+new file mode 100644
+index 0000000..67464f1
+--- /dev/null
++++ b/supabase/chat.sql
+@@ -0,0 +1,16 @@
++-- Chat internal: Super Admin <-> Admin, Admin <-> Ustadz/ah. Aman dijalankan ulang.
++create table if not exists public.chat_messages (
++  id bigint generated by default as identity primary key,
++  sender_id uuid not null references public.profiles (id) on delete cascade,
++  recipient_id uuid not null references public.profiles (id) on delete cascade,
++  body text not null check (char_length(body) between 1 and 2000),
++  created_at timestamptz not null default now(),
++  read_at timestamptz,
++  check (sender_id <> recipient_id)
++);
++create index if not exists chat_pair_idx on public.chat_messages (sender_id, recipient_id, id desc);
++create index if not exists chat_inbox_idx on public.chat_messages (recipient_id, read_at);
++
++-- Hanya backend (service role) yang boleh mengakses.
++alter table public.chat_messages enable row level security;
++revoke all on public.chat_messages from anon, authenticated;
+diff --git a/worker/api.js b/worker/api.js
+index 3717b56..a78a992 100644
+--- a/worker/api.js
++++ b/worker/api.js
+@@ -1,4 +1,5 @@
+ import { sheetsRoute, sheetsCallback, syncDue } from './sheets.js';
++import { chatRoute, assistantRoute } from '../server/chat.js';
+ 
+ const JSON_HEADERS = { 'Content-Type': 'application/json; charset=utf-8' };
+ 
+@@ -47,6 +48,14 @@ export async function handleApi(request, env, url) {
+     if (path === '/api/sheets' || path.startsWith('/api/sheets/')) {
+       return await sheetsRoute(method, path, auth, env, rest);
+     }
++    if (path.startsWith('/api/chat/')) {
++      const result = await chatRoute(method, path, body, auth, env, rest);
++      return json(result.body, result.status);
++    }
++    if (method === 'POST' && path === '/api/assistant') {
++      const result = await assistantRoute(body, auth, env);
++      return json(result.body, result.status);
++    }
+     if (method === 'GET' && path === '/api/auth/me') {
+       return json({ profile: publicProfile(auth) });
+     }

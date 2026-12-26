@@ -236,7 +236,6 @@ export default function Ibadah({ items = [], page, go, onLogin }) {
   const setoran = lain.find(([k]) => k === 'setoran');
   const keSetoran = () => onLogin ? onLogin() : setoran && pindah('setoran');
   const tile = (key, Ikon, nama, klik, kunci) => <button key={key} onClick={klik}><i><Ikon size={26} />{kunci && <Lock size={13} className="gembok" />}</i>{nama}</button>;
-  const nav = (Ikon, nama, klik, aktif) => <button className={aktif ? 'aktif' : ''} aria-label={nama} onClick={klik}><Ikon size={23} /></button>;
   const diBeranda = !page || page === 'dash';
 
   return (
@@ -268,12 +267,6 @@ export default function Ibadah({ items = [], page, go, onLogin }) {
         {layar === 'alarm' && <Alarm tutup={tutup} />}
         {(layar === 'kiblat' || layar === 'target') && <div className={`layar ${layar === 'target' ? 'target-layar' : ''}`}><header className="atas"><button className="keluar" onClick={tutup} aria-label="Kembali"><ArrowLeft size={22} /></button><div className="mushaf-judul"><small>{layar === 'kiblat' ? 'Arah' : 'Hafalan'}</small><b>{layar === 'kiblat' ? 'Kiblat' : 'Target pribadi'}</b></div><span aria-hidden="true" /></header>
           <main>{layar === 'kiblat' ? <section className="target-panel"><Kiblat lokasi={lokasi} /></section> : <section className="target-panel"><TargetPribadi mengaji={() => setLayar('mushaf')} /></section>}</main></div>}
-        <nav className="bawah">
-          {nav(Home, 'Beranda', () => pindah('dash'), diBeranda && !layar)}
-          {nav(BookOpen, 'Mushaf', () => buka('mushaf'))}
-          {(onLogin || setoran) && nav(onLogin ? Lock : PenLine, 'Setoran', keSetoran, page === 'setoran')}
-          {nav(Target, 'Target', () => buka('target'), layar === 'target')}
-        </nav>
       </>, document.body)}
     </div>
   );

@@ -48,6 +48,12 @@ Data santri, setoran, ujian, akun, dan lembaga tersimpan di Supabase; data conto
 
 File `.env` diabaikan Git.
 
+## Chat internal dan Asisten Fitur
+1. Di Supabase SQL Editor, jalankan `supabase/chat.sql`.
+2. Buat API key Gemini di Google AI Studio, lalu simpan sebagai secret: `npx wrangler secret put GEMINI_API_KEY` (lokal: isi di `.env`; Vercel: Environment Variables). Jangan menaruhnya di kode atau variabel `VITE_*`.
+3. Model default `gemini-3.5-flash-lite`; bisa diganti lewat variabel `GEMINI_MODEL`.
+4. Deploy: `npm run deploy:cloudflare`.
+
 ## Pendaftaran dan aktivasi lembaga
 - Jalankan `supabase/schema.sql` untuk membuat tabel lembaga/pendaftaran, mengisi `institution_id` pada data lama, dan menerapkan kebijakan pemisahan data.
 - Isi `PUBLIC_APP_URL` dengan URL aplikasi yang benar-benar digunakan, misalnya `http://localhost:5173` untuk lokal atau URL Vercel untuk produksi. URL ini dipakai sebagai tujuan tautan aktivasi; jangan mengandalkan host dari permintaan pengguna.
